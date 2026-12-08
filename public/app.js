@@ -249,6 +249,41 @@
     return response.json();
   }
 
+  function requestNotificationPermission() {
+    if (!("Notification" in window)) return;
+    if (Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {
+        // Ignore permission prompt errors
+      });
+    }
+  }
+
+  function showMatchNotification(partnerName) {
+    if (!("Notification" in window) || Notification.permission !== "granted") {
+      return;
+    }
+
+    const title = "Mola Eşleşmesi! ☕";
+    const body = partnerName
+      ? `${partnerName} ile mola zamanı!`
+      : "İkiniz de hazırsınız, mola zamanı!";
+    const options = {
+      body,
+      tag: "coffe-mate-match",
+      renotify: true,
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.ready
+        .then((registration) => registration.showNotification(title, options))
+        .catch(() => {
+          new Notification(title, options);
+        });
+    } else {
+      new Notification(title, options);
+    }
+  }
+
   async function fetchStatus({ fromAuthAttempt = false } = {}) {
     if (isFetchingStatus) return false;
     isFetchingStatus = true;
@@ -256,10 +291,23 @@
 
     try {
       const data = await apiRequest("/api/status", "GET");
+      const previousLastMatchAt = currentState ? currentState.lastMatchAt : null;
+      const hadPreviousState = currentState !== null;
+
       setErrorBanner("");
       syncDotEl.dataset.status = "online";
       showMainView();
       renderState(data);
+
+      if (
+        hadPreviousState &&
+        typeof data.lastMatchAt === "number" &&
+        data.lastMatchAt !== previousLastMatchAt
+      ) {
+        showMatchBanner();
+        showMatchNotification(data.partner && data.partner.name);
+      }
+
       return true;
     } catch (err) {
       if (err && err.status === 401) {
@@ -297,6 +345,7 @@
 
       if (data.action === "matched") {
         showMatchBanner();
+        showMatchNotification(data.partner && data.partner.name);
       }
     } catch (err) {
       if (err && err.status === 401) {
@@ -352,6 +401,7 @@
 
     if (ok) {
       tokenInput.value = "";
+      requestNotificationPermission();
       startPolling();
     }
   });
@@ -394,6 +444,7 @@
 
     const ok = await fetchStatus();
     if (ok) {
+      requestNotificationPermission();
       startPolling();
     }
   }
