@@ -1,4 +1,4 @@
-# AGENTS.md — async-break-pwa
+# AGENTS.md — coffe-mate
 
 Cloudflare Worker PWA for two people to take a break together without interrupting each other ("two-key launch"). Stack: TypeScript (strict), Wrangler 4, Cloudflare Workers + KV, static assets, Telegram Bot API for match notifications.
 

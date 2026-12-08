@@ -152,7 +152,7 @@ Yerel sunucu açıldığında tarayıcıda `http://localhost:8787/?key=<TOKEN_A>
 npm run deploy
 ```
 
-Deploy tamamlandığında Wrangler size uygulamanın canlı adresini (ör. `https://async-break-pwa.<subdomain>.workers.dev`) verecektir.
+Deploy tamamlandığında Wrangler size uygulamanın canlı adresini (ör. `https://coffe.<subdomain>.workers.dev`) verecektir.
 
 ---
 
