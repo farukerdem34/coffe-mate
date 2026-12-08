@@ -1,0 +1,19 @@
+{
+  "name": "Mola — Asenkron Mola",
+  "short_name": "Mola",
+  "description": "Odak bozmadan ortak mola uygulaması",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f4f0",
+  "theme_color": "#f6f4f0",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

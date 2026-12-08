@@ -1,0 +1,402 @@
+(() => {
+  "use strict";
+
+  const TOKEN_STORAGE_KEY = "async_break_token";
+  const POLL_INTERVAL_MS = 15000;
+  const MATCH_BANNER_MS = 6000;
+
+  const timeFormatter = new Intl.DateTimeFormat("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  // DOM elements
+  const lockView = document.getElementById("lock-view");
+  const mainView = document.getElementById("main-view");
+  const lockError = document.getElementById("lock-error");
+  const tokenForm = document.getElementById("token-form");
+  const tokenInput = document.getElementById("token-input");
+  const tokenSubmit = document.getElementById("token-submit");
+
+  const meNameEl = document.getElementById("me-name");
+  const syncDotEl = document.getElementById("sync-dot");
+  const logoutBtn = document.getElementById("logout-btn");
+  const matchBanner = document.getElementById("match-banner");
+  const errorBanner = document.getElementById("error-banner");
+
+  const partnerCard = document.getElementById("partner-card");
+  const partnerNameEl = document.getElementById("partner-name");
+  const partnerPillTextEl = document.getElementById("partner-pill-text");
+  const partnerStatusEl = document.getElementById("partner-status");
+
+  const actionBtn = document.getElementById("action-btn");
+  const actionLabelEl = document.getElementById("action-label");
+  const actionSublabelEl = document.getElementById("action-sublabel");
+  const lastMatchEl = document.getElementById("last-match");
+
+  // App state
+  let currentState = null;
+  let pollTimerId = null;
+  let matchBannerTimerId = null;
+  let isFetchingStatus = false;
+  let isToggling = false;
+
+  function getStoredToken() {
+    try {
+      const value = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+      return value ? value.trim() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function saveToken(token) {
+    try {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token.trim());
+    } catch {
+      // Ignore storage quota / private mode failures
+    }
+  }
+
+  function clearToken() {
+    try {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function bootstrapTokenFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const key = params.get("key");
+    if (key && key.trim().length > 0) {
+      saveToken(key.trim());
+      window.history.replaceState({}, "", "/");
+    }
+  }
+
+  function formatTime(timestamp) {
+    if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
+      return "";
+    }
+    return timeFormatter.format(new Date(timestamp));
+  }
+
+  // Computes natural Turkish ablative suffix ('dan/'den/'tan/'ten) for HH:MM.
+  function formatTurkishSince(hhmm) {
+    if (!hhmm) return "Molaya hazır";
+
+    const parts = hhmm.split(":");
+    const hour = Number.parseInt(parts[0], 10);
+    const minute = Number.parseInt(parts[1], 10);
+
+    // If minute is 00, suffix follows the hour; otherwise the minute.
+    const num = minute === 0 ? hour : minute;
+    let suffix = "'ten";
+
+    if (!Number.isNaN(num)) {
+      const lastDigit = num % 10;
+      if (lastDigit === 0) {
+        // 00 (sıfır), 10 (on), 30 (otuz) -> 'dan; 20 (yirmi), 50 (elli) -> 'den; 40 (kırk) -> 'tan
+        // Note: 00 as hour -> "00'dan", 14:00 -> "on dört" -> 'ten
+        if (minute === 0 && hour === 0) {
+          suffix = "'dan";
+        } else if (num === 10 || num === 30) {
+          suffix = "'dan";
+        } else if (num === 20 || num === 50) {
+          suffix = "'den";
+        } else if (num === 40) {
+          suffix = "'tan";
+        } else {
+          suffix = "'ten";
+        }
+      } else if (lastDigit === 3 || lastDigit === 4 || lastDigit === 5) {
+        // üç, dört, beş -> 'ten
+        suffix = "'ten";
+      } else if (lastDigit === 6 || lastDigit === 9) {
+        // altı, dokuz -> 'dan
+        suffix = "'dan";
+      } else {
+        // bir, iki, yedi, sekiz -> 'den
+        suffix = "'den";
+      }
+    }
+
+    return `${hhmm}${suffix} beri molaya hazır`;
+  }
+
+  function showLockView(errorMessage) {
+    stopPolling();
+    currentState = null;
+    mainView.hidden = true;
+    lockView.hidden = false;
+
+    if (errorMessage) {
+      lockError.textContent = errorMessage;
+      lockError.hidden = false;
+    } else {
+      lockError.textContent = "";
+      lockError.hidden = true;
+    }
+  }
+
+  function showMainView() {
+    lockView.hidden = true;
+    mainView.hidden = false;
+  }
+
+  function setErrorBanner(message) {
+    if (message) {
+      errorBanner.textContent = message;
+      errorBanner.hidden = false;
+    } else {
+      errorBanner.textContent = "";
+      errorBanner.hidden = true;
+    }
+  }
+
+  function showMatchBanner() {
+    if (matchBannerTimerId !== null) {
+      window.clearTimeout(matchBannerTimerId);
+    }
+    matchBanner.hidden = false;
+    matchBannerTimerId = window.setTimeout(() => {
+      matchBanner.hidden = true;
+      matchBannerTimerId = null;
+    }, MATCH_BANNER_MS);
+  }
+
+  function renderState(state) {
+    currentState = state;
+    const { me, partner, lastMatchAt } = state;
+
+    meNameEl.textContent = me && me.name ? me.name : "Ben";
+    partnerNameEl.textContent = partner && partner.name ? partner.name : "Partner";
+
+    // Partner card
+    if (partner && partner.ready) {
+      const partnerTime = formatTime(partner.since);
+      partnerCard.dataset.state = "ready";
+      partnerPillTextEl.textContent = "Hazır";
+      partnerStatusEl.textContent = partnerTime
+        ? formatTurkishSince(partnerTime)
+        : "Molaya hazır";
+    } else {
+      partnerCard.dataset.state = "idle";
+      partnerPillTextEl.textContent = "Odakta";
+      partnerStatusEl.textContent = "Çalışıyor";
+    }
+
+    // Primary action button
+    if (me && me.ready) {
+      const myTime = formatTime(me.since);
+      actionBtn.dataset.state = "armed";
+      actionLabelEl.textContent = myTime
+        ? `Bekliyorum (${myTime}) — İptal Et`
+        : "Bekliyorum — İptal Et";
+      actionSublabelEl.textContent = "Sessizce iptal etmek için dokun";
+    } else if (partner && partner.ready) {
+      actionBtn.dataset.state = "match";
+      actionLabelEl.textContent = "Eşleş ve Molaya Çık";
+      actionSublabelEl.textContent = "İkinize de mola bildirimi gönderilir";
+    } else {
+      actionBtn.dataset.state = "idle";
+      actionLabelEl.textContent = "Molaya Hazırım";
+      actionSublabelEl.textContent = "Karşı tarafa bildirim gitmez";
+    }
+
+    // Footer last match info
+    if (lastMatchAt) {
+      const matchTime = formatTime(lastMatchAt);
+      lastMatchEl.textContent = matchTime
+        ? `Son ortak mola: ${matchTime}`
+        : "Henüz ortak mola yok";
+    } else {
+      lastMatchEl.textContent = "Henüz ortak mola yok";
+    }
+  }
+
+  async function apiRequest(path, method) {
+    const token = getStoredToken();
+    if (!token) {
+      const err = new Error("NO_TOKEN");
+      err.status = 401;
+      throw err;
+    }
+
+    const response = await fetch(path, {
+      method,
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    });
+
+    if (response.status === 401) {
+      const err = new Error("UNAUTHORIZED");
+      err.status = 401;
+      throw err;
+    }
+
+    if (!response.ok) {
+      const err = new Error(`HTTP_${response.status}`);
+      err.status = response.status;
+      throw err;
+    }
+
+    return response.json();
+  }
+
+  async function fetchStatus({ fromAuthAttempt = false } = {}) {
+    if (isFetchingStatus) return false;
+    isFetchingStatus = true;
+    syncDotEl.dataset.status = "syncing";
+
+    try {
+      const data = await apiRequest("/api/status", "GET");
+      setErrorBanner("");
+      syncDotEl.dataset.status = "online";
+      showMainView();
+      renderState(data);
+      return true;
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearToken();
+        showLockView(
+          fromAuthAttempt
+            ? "Yetkisiz Erişim — Girilen anahtar geçersiz."
+            : "Yetkisiz Erişim — Erişim anahtarı doğrulanamadı."
+        );
+        return false;
+      }
+
+      syncDotEl.dataset.status = "offline";
+      if (fromAuthAttempt) {
+        showLockView("Bağlantı kurulamadı. Lütfen tekrar dene.");
+      } else {
+        setErrorBanner("Sunucuya ulaşılamadı. Bağlantı yenilendiğinde tekrar denenecek.");
+      }
+      return false;
+    } finally {
+      isFetchingStatus = false;
+    }
+  }
+
+  async function handleToggle() {
+    if (isToggling) return;
+    isToggling = true;
+    actionBtn.disabled = true;
+    setErrorBanner("");
+
+    try {
+      const data = await apiRequest("/api/toggle", "POST");
+      syncDotEl.dataset.status = "online";
+      renderState(data);
+
+      if (data.action === "matched") {
+        showMatchBanner();
+      }
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearToken();
+        showLockView("Yetkisiz Erişim — Oturum doğrulanamadı.");
+        return;
+      }
+      syncDotEl.dataset.status = "offline";
+      setErrorBanner("İşlem tamamlanamadı. Lütfen tekrar dene.");
+    } finally {
+      isToggling = false;
+      actionBtn.disabled = false;
+    }
+  }
+
+  function startPolling() {
+    stopPolling();
+    if (document.visibilityState !== "visible") return;
+    if (!getStoredToken()) return;
+
+    pollTimerId = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !isToggling) {
+        fetchStatus();
+      }
+    }, POLL_INTERVAL_MS);
+  }
+
+  function stopPolling() {
+    if (pollTimerId !== null) {
+      window.clearInterval(pollTimerId);
+      pollTimerId = null;
+    }
+  }
+
+  // Event listeners
+  actionBtn.addEventListener("click", handleToggle);
+
+  tokenForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const raw = tokenInput.value.trim();
+    if (!raw) {
+      lockError.textContent = "Lütfen erişim anahtarını gir.";
+      lockError.hidden = false;
+      tokenInput.focus();
+      return;
+    }
+
+    tokenSubmit.disabled = true;
+    saveToken(raw);
+
+    const ok = await fetchStatus({ fromAuthAttempt: true });
+    tokenSubmit.disabled = false;
+
+    if (ok) {
+      tokenInput.value = "";
+      startPolling();
+    }
+  });
+
+  logoutBtn.addEventListener("click", () => {
+    clearToken();
+    tokenInput.value = "";
+    showLockView("");
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      if (getStoredToken()) {
+        fetchStatus().then((ok) => {
+          if (ok) startPolling();
+        });
+      }
+    } else {
+      stopPolling();
+    }
+  });
+
+  function registerServiceWorker() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {
+        // Non-fatal in unsupported / insecure contexts
+      });
+    }
+  }
+
+  // Init
+  async function init() {
+    bootstrapTokenFromUrl();
+    registerServiceWorker();
+
+    if (!getStoredToken()) {
+      showLockView("");
+      return;
+    }
+
+    const ok = await fetchStatus();
+    if (ok) {
+      startPolling();
+    }
+  }
+
+  init();
+})();
