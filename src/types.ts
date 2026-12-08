@@ -1,5 +1,5 @@
 export interface Env {
-  BREAK_KV: KVNamespace;
+  COFFE_MATE_KV: KVNamespace;
   ASSETS: Fetcher;
   TOKEN_A?: string;
   TOKEN_B?: string;

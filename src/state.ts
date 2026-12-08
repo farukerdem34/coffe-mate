@@ -85,7 +85,7 @@ function parseBreakState(raw: string | null): BreakState {
 }
 
 export async function getBreakState(env: Env): Promise<BreakState> {
-  const raw = await env.BREAK_KV.get(STATE_KEY);
+  const raw = await env.COFFE_MATE_KV.get(STATE_KEY);
   return parseBreakState(raw);
 }
 
@@ -114,7 +114,7 @@ export async function toggleUserBreak(
     action = "armed";
   }
 
-  await env.BREAK_KV.put(STATE_KEY, JSON.stringify(state));
+  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
 
   return { state, action };
 }
