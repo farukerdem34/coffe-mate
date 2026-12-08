@@ -1,0 +1,41 @@
+export interface Env {
+  BREAK_KV: KVNamespace;
+  ASSETS: Fetcher;
+  TOKEN_A?: string;
+  TOKEN_B?: string;
+  NAME_A?: string;
+  NAME_B?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
+}
+
+export type UserId = "userA" | "userB";
+
+export interface UserState {
+  ready: boolean;
+  since: number | null;
+}
+
+export interface BreakState {
+  users: Record<UserId, UserState>;
+  lastMatchAt: number | null;
+}
+
+export interface ApiUserView {
+  id: UserId;
+  name: string;
+  ready: boolean;
+  since: number | null;
+}
+
+export interface StatusResponse {
+  me: ApiUserView;
+  partner: ApiUserView;
+  lastMatchAt: number | null;
+}
+
+export type ToggleAction = "armed" | "cancelled" | "matched";
+
+export interface ToggleResponse extends StatusResponse {
+  action: ToggleAction;
+}
