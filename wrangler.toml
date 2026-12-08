@@ -8,8 +8,8 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 [[kv_namespaces]]
-binding = "BREAK_KV"
-id = "replace-with-kv-namespace-id"
+binding = "COFFE_MATE_KV"
+id = "12ecaa3213fe4d0d827d98d02a8b9eac"
 
 [vars]
 NAME_A = "Kullanıcı A"
