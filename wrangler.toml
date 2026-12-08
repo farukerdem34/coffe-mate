@@ -1,0 +1,22 @@
+name = "async-break-pwa"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[kv_namespaces]]
+binding = "BREAK_KV"
+id = "replace-with-kv-namespace-id"
+
+[vars]
+NAME_A = "Kullanıcı A"
+NAME_B = "Kullanıcı B"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
