@@ -9,7 +9,7 @@ run_worker_first = ["/api/*", "/ws"]
 
 [[kv_namespaces]]
 binding = "COFFE_MATE_KV"
-id = "put_your_kv_namespace_id_its_not_secret_btw_:)"
+id = "12ecaa3213fe4d0d827d98d02a8b9eac"
 
 [[durable_objects.bindings]]
 name = "BREAK_ROOM"
@@ -20,8 +20,8 @@ tag = "v1"
 new_sqlite_classes = ["BreakRoom"]
 
 [vars]
-NAME_A = "Kullanıcı A"
-NAME_B = "Kullanıcı B"
+NAME_A = "Ömer"
+NAME_B = "Sevgi"
 
 [observability]
 enabled = true
