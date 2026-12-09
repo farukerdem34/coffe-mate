@@ -66,6 +66,12 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
   let isSettingStatus = false;
   let figures = null;
 
+  // WebSocket live sync (push channel; polling is the fallback while down)
+  let ws = null;
+  let wsAuthenticated = false;
+  let wsRetryDelay = 1000;
+  let wsRetryTimer = null;
+
   function getStoredToken() {
     try {
       const value = window.localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -152,6 +158,7 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
 
   function showLockView(errorMessage) {
     stopPolling();
+    closeWebSocket();
     currentState = null;
     mainView.hidden = true;
     lockView.hidden = false;
@@ -328,6 +335,28 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
     }
   }
 
+  // Shared by HTTP fetches and WS pushes: renders and fires match effects
+  // when lastMatchAt changed since the previous state.
+  function applyState(data) {
+    const previousLastMatchAt = currentState ? currentState.lastMatchAt : null;
+    const hadPreviousState = currentState !== null;
+
+    setErrorBanner("");
+    syncDotEl.dataset.status = "online";
+    showMainView();
+    renderState(data);
+
+    if (
+      hadPreviousState &&
+      typeof data.lastMatchAt === "number" &&
+      data.lastMatchAt !== previousLastMatchAt
+    ) {
+      showMatchBanner();
+      showMatchNotification(data.partner && data.partner.name);
+      if (figures) figures.celebrate();
+    }
+  }
+
   async function fetchStatus({ fromAuthAttempt = false } = {}) {
     if (isFetchingStatus) return false;
     isFetchingStatus = true;
@@ -335,24 +364,7 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
 
     try {
       const data = await apiRequest("/api/status", "GET");
-      const previousLastMatchAt = currentState ? currentState.lastMatchAt : null;
-      const hadPreviousState = currentState !== null;
-
-      setErrorBanner("");
-      syncDotEl.dataset.status = "online";
-      showMainView();
-      renderState(data);
-
-      if (
-        hadPreviousState &&
-        typeof data.lastMatchAt === "number" &&
-        data.lastMatchAt !== previousLastMatchAt
-      ) {
-        showMatchBanner();
-        showMatchNotification(data.partner && data.partner.name);
-        if (figures) figures.celebrate();
-      }
-
+      applyState(data);
       return true;
     } catch (err) {
       if (err && err.status === 401) {
@@ -470,6 +482,96 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
     }
   }
 
+  function closeWebSocket() {
+    wsAuthenticated = false;
+    if (wsRetryTimer !== null) {
+      window.clearTimeout(wsRetryTimer);
+      wsRetryTimer = null;
+    }
+    if (ws) {
+      const socket = ws;
+      ws = null;
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      try {
+        socket.close();
+      } catch {
+        // already closing
+      }
+    }
+  }
+
+  function connectWebSocket() {
+    const token = getStoredToken();
+    if (!token || ws || !("WebSocket" in window)) return;
+
+    let socket;
+    try {
+      const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      socket = new WebSocket(`${proto}://${window.location.host}/ws`);
+    } catch {
+      scheduleWsReconnect();
+      return;
+    }
+    ws = socket;
+
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ type: "auth", token }));
+    };
+
+    socket.onmessage = (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (!msg || msg.type !== "state" || !msg.state) return;
+
+      if (!wsAuthenticated) {
+        wsAuthenticated = true;
+        wsRetryDelay = 1000;
+        stopPolling(); // pushes replace polling while connected
+      }
+      applyState(msg.state);
+    };
+
+    socket.onerror = () => {
+      try {
+        socket.close();
+      } catch {
+        // onclose handles cleanup
+      }
+    };
+
+    socket.onclose = (event) => {
+      if (ws !== socket) return;
+      ws = null;
+      wsAuthenticated = false;
+
+      if (event.code === 1008) {
+        // Server rejected the token: session is gone.
+        clearToken();
+        showLockView("Yetkisiz Erişim — Erişim anahtarı doğrulanamadı.");
+        return;
+      }
+      scheduleWsReconnect();
+    };
+  }
+
+  function scheduleWsReconnect() {
+    if (!getStoredToken() || wsRetryTimer !== null) return;
+    startPolling(); // keep data fresh while the socket is down
+    const jitter = Math.random() * 500;
+    wsRetryTimer = window.setTimeout(() => {
+      wsRetryTimer = null;
+      wsRetryDelay = Math.min(wsRetryDelay * 2, 30000);
+      connectWebSocket();
+    }, wsRetryDelay + jitter);
+  }
+
   // Event listeners
   actionBtn.addEventListener("click", handleToggle);
 
@@ -492,6 +594,7 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
     if (ok) {
       tokenInput.value = "";
       requestNotificationPermission();
+      connectWebSocket();
       startPolling();
     }
   });
@@ -505,8 +608,9 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       if (getStoredToken()) {
+        connectWebSocket();
         fetchStatus().then((ok) => {
-          if (ok) startPolling();
+          if (ok && !wsAuthenticated) startPolling();
         });
       }
     } else {
@@ -543,6 +647,7 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
     const ok = await fetchStatus();
     if (ok) {
       requestNotificationPermission();
+      connectWebSocket();
       startPolling();
     }
   }
