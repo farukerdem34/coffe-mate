@@ -358,19 +358,14 @@ body {
 /* Status picker */
 .status-picker {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 2px 2px 6px;
-  scrollbar-width: none;
-}
-
-.status-picker::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 6px;
 }
 
 .status-chip {
   flex: 0 0 auto;
-  padding: 8px 14px;
+  padding: 7px 12px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -378,6 +373,7 @@ body {
   font-size: 0.8125rem;
   font-weight: 600;
   font-family: inherit;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;

@@ -15,6 +15,10 @@ import { playVideo } from "./music.js";
     sleeping: { emoji: "😴", label: "Uyuyor", chip: "Uyuyorum" },
     reading: { emoji: "📖", label: "Kitap okuyor", chip: "Kitap okuyorum" },
     coffee: { emoji: "☕", label: "Kahve molasında", chip: "Kahvedeyim" },
+    shopping: { emoji: "🛒", label: "Markette alışveriş yapıyor", chip: "Markette" },
+    gym: { emoji: "🏋️", label: "GYM'de ağırlık çalışıyor", chip: "GYM" },
+    tennis: { emoji: "🎾", label: "Tenis oynuyor", chip: "Tenis" },
+    gaming: { emoji: "🎮", label: "Oyun oynuyor", chip: "Oyun" },
   };
 
   // self-check: UI labels must cover every status the Worker and figures know
@@ -223,6 +227,7 @@ import { playVideo } from "./music.js";
     partnerNameEl.textContent = partner && partner.name ? partner.name : "Partner";
 
     if (figures && me && partner) {
+      figures.setMyUser?.(me.id);
       figures.setStatus(me.id, me.status);
       figures.setStatus(partner.id, partner.status);
       figures.setReady(me.id, me.ready);
@@ -238,17 +243,15 @@ import { playVideo } from "./music.js";
       }
     }
 
-    // Speech bubbles above each figure (bubble-a is always userA's)
+    // 3D speech bubbles above each figure; keep DOM bubbles hidden
     if (me && partner) {
       const messageOf = (id) => (me.id === id ? me.message : partner.message);
-      for (const [el, id] of [
-        [bubbleAE, "userA"],
-        [bubbleBE, "userB"],
-      ]) {
-        const text = messageOf(id) || "";
-        el.textContent = text;
-        el.hidden = text.length === 0;
+      if (figures?.setMessage) {
+        figures.setMessage("userA", messageOf("userA") || "");
+        figures.setMessage("userB", messageOf("userB") || "");
       }
+      if (bubbleAE) bubbleAE.hidden = true;
+      if (bubbleBE) bubbleBE.hidden = true;
       // Keep the composer in sync unless the user is typing in it
       if (document.activeElement !== messageInput) {
         messageInput.value = me.message || "";
@@ -711,6 +714,13 @@ import { playVideo } from "./music.js";
 
   // Event listeners
   actionBtn.addEventListener("click", handleToggle);
+
+  window.addEventListener("pointermove", (e) => {
+    if (!figures?.setCursor || !window.innerWidth || !window.innerHeight) return;
+    const nx = (e.clientX / window.innerWidth) * 2 - 1;
+    const ny = -((e.clientY / window.innerHeight) * 2 - 1);
+    figures.setCursor(nx, ny);
+  });
 
   tokenForm.addEventListener("submit", async (event) => {
     event.preventDefault();
