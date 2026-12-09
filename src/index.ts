@@ -1,7 +1,13 @@
 import { authenticateRequest } from "./auth";
 import { sendBreakMatchNotification } from "./notify";
-import { getBreakState, toggleUserBreak, toStatusResponse } from "./state";
-import type { Env, ToggleResponse } from "./types";
+import {
+  getBreakState,
+  setUserStatus,
+  toggleUserBreak,
+  toStatusResponse,
+} from "./state";
+import { USER_STATUSES } from "./types";
+import type { Env, ToggleResponse, UserStatus } from "./types";
 
 function jsonResponse(
   body: unknown,
@@ -30,14 +36,34 @@ async function handleApiRequest(
   }
 
   if (pathname === "/api/status") {
-    if (request.method !== "GET") {
-      return jsonResponse({ error: "Method Not Allowed" }, 405, {
-        Allow: "GET",
-      });
+    if (request.method === "GET") {
+      const state = await getBreakState(env);
+      return jsonResponse(toStatusResponse(state, userId, env));
     }
 
-    const state = await getBreakState(env);
-    return jsonResponse(toStatusResponse(state, userId, env));
+    if (request.method === "POST") {
+      let status: unknown;
+      try {
+        const body: unknown = await request.json();
+        status =
+          typeof body === "object" && body !== null
+            ? (body as Record<string, unknown>).status
+            : undefined;
+      } catch {
+        return jsonResponse({ error: "Bad Request" }, 400);
+      }
+
+      if (!(USER_STATUSES as readonly unknown[]).includes(status)) {
+        return jsonResponse({ error: "Invalid status" }, 400);
+      }
+
+      const state = await setUserStatus(env, userId, status as UserStatus);
+      return jsonResponse(toStatusResponse(state, userId, env));
+    }
+
+    return jsonResponse({ error: "Method Not Allowed" }, 405, {
+      Allow: "GET, POST",
+    });
   }
 
   if (pathname === "/api/toggle") {

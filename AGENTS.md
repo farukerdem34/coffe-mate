@@ -40,7 +40,8 @@ KV parse failures fall back to `createDefaultState()` with a warning. `parseBrea
 
 ## API
 
-- `GET /api/status` → `{ me, partner, lastMatchAt }` (each user: id, name, ready, since).
+- `GET /api/status` → `{ me, partner, lastMatchAt }` (each user: id, name, ready, since, status).
+- `POST /api/status` with body `{"status":"working|eating|sleeping|reading|coffee"}` → same view; unknown status or bad JSON → 400.
 - `POST /api/toggle` → above + `action: "armed"|"cancelled"|"matched"`.
 - Auth: `Authorization: Bearer <token>`; token compared (SHA-256 + timingSafeEqual) against `TOKEN_A`/`TOKEN_B`. Unknown token → 401. `/api/*` runs Worker first (`run_worker_first`); everything else served from `ASSETS`.
 
