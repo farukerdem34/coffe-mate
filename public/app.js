@@ -369,10 +369,18 @@ import { playVideo } from "./music.js";
       navigator.serviceWorker.ready
         .then((registration) => registration.showNotification(title, options))
         .catch(() => {
-          new Notification(title, options);
+          try {
+            new Notification(title, options);
+          } catch {
+            // iOS Safari does not support the Notification constructor
+          }
         });
     } else {
-      new Notification(title, options);
+      try {
+        new Notification(title, options);
+      } catch {
+        // iOS Safari does not support the Notification constructor
+      }
     }
   }
 
@@ -432,6 +440,8 @@ import { playVideo } from "./music.js";
 
   async function handleToggle() {
     if (isToggling) return;
+    // Must be called synchronously inside a user gesture for iOS Safari PWA.
+    requestNotificationPermission();
     isToggling = true;
     actionBtn.disabled = true;
     setErrorBanner("");
