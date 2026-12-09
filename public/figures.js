@@ -1304,6 +1304,7 @@ export function createFigureScene(canvas) {
   ]) {
     const figure = figures[id];
     figure.baseX = x;
+    figure.baseRotY = rotY;
     figure.root.position.x = x;
     figure.root.rotation.y = rotY;
     scene.add(figure.root);
@@ -1321,6 +1322,7 @@ export function createFigureScene(canvas) {
 
   let myUserId = null;
   const cursorTarget = { x: 0, y: 0 };
+  let dancing = false;
 
   function resize() {
     const host = canvas.parentElement;
@@ -1340,12 +1342,25 @@ export function createFigureScene(canvas) {
     const pose = { ...REST_POSE };
     (ANIMATORS[figure.status] || ANIMATORS.working)(figure, t, pose);
 
+    const celebrating = elapsed < figure.celebrateUntil;
+    const isDancing = dancing && !REDUCED_MOTION && !celebrating;
+    const beat = elapsed * 6.8 + figure.blinkSeed * 0.35;
+
+    if (isDancing) {
+      pose.leanZ = Math.sin(beat) * 0.14;
+      pose.armLx = -0.95 + Math.sin(beat) * 0.45;
+      pose.armRx = -0.95 - Math.sin(beat) * 0.45;
+      pose.armLz = 0.25 + Math.cos(beat) * 0.22;
+      pose.armRz = -0.25 + Math.cos(beat) * 0.22;
+      pose.headX += Math.abs(Math.sin(beat)) * 0.12 - 0.04;
+      pose.headZ = Math.sin(beat * 0.5) * 0.14;
+    }
+
     if (figure.ready) {
       pose.armRx = -2.4;
       pose.armRz = Math.sin(t * 7) * 0.3;
     }
 
-    const celebrating = elapsed < figure.celebrateUntil;
     if (celebrating) {
       pose.armLx = -2.7;
       pose.armRx = -2.7;
@@ -1448,8 +1463,17 @@ export function createFigureScene(canvas) {
     if (celebrating) {
       figure.root.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.28;
       figure.root.rotation.y += Math.sin(elapsed * 5) * 0.004;
+    } else if (isDancing) {
+      figure.root.position.y = Math.abs(Math.sin(beat)) * 0.11;
+      figure.root.rotation.y = THREE.MathUtils.damp(
+        figure.root.rotation.y,
+        figure.baseRotY + Math.sin(beat * 0.5) * 0.14,
+        10,
+        delta,
+      );
     } else {
       figure.root.position.y = THREE.MathUtils.damp(figure.root.position.y, 0, 6, delta);
+      figure.root.rotation.y = THREE.MathUtils.damp(figure.root.rotation.y, figure.baseRotY, 6, delta);
     }
 
     if (miyaStart >= 0 && !REDUCED_MOTION) {
@@ -1537,6 +1561,9 @@ export function createFigureScene(canvas) {
       if (typeof ny === "number" && Number.isFinite(ny)) {
         cursorTarget.y = THREE.MathUtils.clamp(ny, -1, 1);
       }
+    },
+    setDancing(next) {
+      dancing = Boolean(next);
     },
     celebrate() {
       const until = timer.getElapsed() + 2.4;
