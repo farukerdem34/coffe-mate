@@ -104,6 +104,29 @@
         <button id="message-submit" class="message-submit" type="submit">Yaz</button>
       </form>
 
+      <section class="music-card" aria-label="Mola müziği">
+        <div class="music-row">
+          <span class="music-who" id="music-name-me">Ben</span>
+          <input
+            id="music-input"
+            class="music-input"
+            type="url"
+            inputmode="url"
+            placeholder="YouTube / YT Music linki yapıştır… (boş bırakıp Ekle = kaldır)"
+          >
+          <button id="music-save" class="music-btn" type="button">Ekle</button>
+          <button id="music-play-me" class="music-btn music-play" type="button" title="Kendi müziğini çal" hidden>▶</button>
+        </div>
+        <div class="music-row">
+          <span class="music-who" id="music-name-partner">Partner</span>
+          <span id="music-track-partner" class="music-track">Müzik eklemedi</span>
+          <button id="music-play-partner" class="music-btn music-play" type="button" title="Partnerin müziğini çal" hidden>▶</button>
+        </div>
+        <div id="yt-player-wrap" class="yt-player" hidden>
+          <div id="yt-player"></div>
+        </div>
+      </section>
+
       <section class="stage" aria-label="Mola durumu">
         <section class="figure-stage" aria-label="Sen ve mola arkadaşın">
           <canvas id="figure-canvas"></canvas>

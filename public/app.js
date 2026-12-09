@@ -1,4 +1,5 @@
 import { createFigureScene, USER_STATUSES } from "./figures.js";
+import { playVideo } from "./music.js";
 
 (() => {
   "use strict";
@@ -56,6 +57,15 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
   const messageForm = document.getElementById("message-form");
   const messageInput = document.getElementById("message-input");
   const messageSubmit = document.getElementById("message-submit");
+  const musicNameMeEl = document.getElementById("music-name-me");
+  const musicNamePartnerEl = document.getElementById("music-name-partner");
+  const musicInput = document.getElementById("music-input");
+  const musicSaveEl = document.getElementById("music-save");
+  const musicPlayMeEl = document.getElementById("music-play-me");
+  const musicPlayPartnerEl = document.getElementById("music-play-partner");
+  const musicTrackPartnerEl = document.getElementById("music-track-partner");
+  const ytPlayerWrapEl = document.getElementById("yt-player-wrap");
+  const ytPlayerEl = document.getElementById("yt-player");
 
   const actionBtn = document.getElementById("action-btn");
   const actionLabelEl = document.getElementById("action-label");
@@ -242,6 +252,15 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
       if (document.activeElement !== messageInput) {
         messageInput.value = me.message || "";
       }
+
+      // Music rows
+      musicNameMeEl.textContent = me.name || "Ben";
+      musicNamePartnerEl.textContent = partner.name || "Partner";
+      musicPlayMeEl.hidden = !me.music;
+      musicPlayPartnerEl.hidden = !partner.music;
+      musicTrackPartnerEl.textContent = partner.music
+        ? "Bir parça ekledi"
+        : "Müzik eklemedi";
     }
 
     // Partner card
@@ -509,6 +528,36 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
       messageSubmit.disabled = false;
     }
   });
+
+  musicSaveEl.addEventListener("click", async () => {
+    if (isSettingStatus) return;
+    isSettingStatus = true;
+    musicSaveEl.disabled = true;
+    try {
+      const ok = await postExtras(
+        { music: musicInput.value.trim() },
+        "Müzik kaydedilemedi. Geçerli bir YouTube bağlantısı olmalı.",
+      );
+      if (ok) musicInput.value = "";
+    } finally {
+      isSettingStatus = false;
+      musicSaveEl.disabled = false;
+    }
+  });
+
+  async function playMusicFor(who) {
+    const user = currentState && currentState[who];
+    if (!user || !user.music) return;
+    ytPlayerWrapEl.hidden = false;
+    try {
+      await playVideo(ytPlayerEl, user.music);
+    } catch {
+      setErrorBanner("Müzik oynatılamadı. Bağlantını kontrol edip tekrar dene.");
+    }
+  }
+
+  musicPlayMeEl.addEventListener("click", () => playMusicFor("me"));
+  musicPlayPartnerEl.addEventListener("click", () => playMusicFor("partner"));
 
   function startPolling() {
     stopPolling();
