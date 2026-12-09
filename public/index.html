@@ -3,17 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="İki kişinin birbirini bölmeden ortak mola verebildiği eşzamansız mola alanı.">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#f6f4f0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#111218">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Mola">
   <title>Mola</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@400;500;600&family=Wix+Madefor+Text:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script type="importmap">
     { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js" } }
@@ -61,7 +64,7 @@
         </div>
         <div class="topbar-meta">
           <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
-          <span id="me-name" class="me-name">—</span>
+          <span id="me-name" class="me-name">…</span>
           <button
             id="logout-btn"
             class="icon-btn"
@@ -85,89 +88,107 @@
 
       <div id="error-banner" class="banner banner-error" role="alert" hidden></div>
 
-      <div
-        id="status-picker"
-        class="status-picker"
-        role="group"
-        aria-label="Şu an ne yapıyorsun?"
-      ></div>
+      <div class="workspace">
+        <section class="stage" aria-label="Mola durumu">
+          <section class="figure-stage" aria-label="Sen ve mola arkadaşın">
+            <canvas id="figure-canvas"></canvas>
+            <div id="bubble-a" class="speech-bubble speech-bubble-a" hidden></div>
+            <div id="bubble-b" class="speech-bubble speech-bubble-b" hidden></div>
+            <span id="figure-tag-a" class="figure-tag figure-tag-a"></span>
+            <span id="figure-tag-b" class="figure-tag figure-tag-b"></span>
+          </section>
 
-      <form id="message-form" class="message-form" autocomplete="off">
-        <label class="sr-only" for="message-input">Durum mesajın</label>
-        <input
-          id="message-input"
-          class="message-input"
-          type="text"
-          maxlength="140"
-          placeholder="Karakterinin üstünde görünecek mesajın…"
-        >
-        <button id="message-submit" class="message-submit" type="submit">Yaz</button>
-      </form>
+          <article id="partner-card" class="partner-card" data-state="idle">
+            <div class="partner-header">
+              <span id="partner-name" class="partner-name">Partner</span>
+              <span class="status-pill" id="partner-pill">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="partner-pill-text">Odakta</span>
+              </span>
+            </div>
+            <p id="partner-status" class="partner-status">Çalışıyor</p>
+          </article>
 
-      <section class="music-card" aria-label="Mola müziği">
-        <div class="music-row">
-          <span class="music-who" id="music-name-me">Ben</span>
-          <input
-            id="music-input"
-            class="music-input"
-            type="url"
-            inputmode="url"
-            placeholder="YouTube / YT Music linki yapıştır… (boş bırakıp Ekle = kaldır)"
-          >
-          <button id="music-save" class="music-btn" type="button">Ekle</button>
-          <button id="music-play-me" class="music-btn music-play" type="button" title="Kendi müziğini çal" hidden>▶</button>
-        </div>
-        <div class="music-row">
-          <span class="music-who" id="music-name-partner">Partner</span>
-          <span id="music-track-partner" class="music-track">Müzik eklemedi</span>
-          <button id="music-play-partner" class="music-btn music-play" type="button" title="Partnerin müziğini çal" hidden>▶</button>
-        </div>
-        <div id="yt-player-wrap" class="yt-player" hidden>
-          <div id="yt-player"></div>
-        </div>
-      </section>
-
-      <section class="stage" aria-label="Mola durumu">
-        <section class="figure-stage" aria-label="Sen ve mola arkadaşın">
-          <canvas id="figure-canvas"></canvas>
-          <div id="bubble-a" class="speech-bubble speech-bubble-a" hidden></div>
-          <div id="bubble-b" class="speech-bubble speech-bubble-b" hidden></div>
-          <span id="figure-tag-a" class="figure-tag figure-tag-a"></span>
-          <span id="figure-tag-b" class="figure-tag figure-tag-b"></span>
+          <div class="action-area">
+            <button
+              id="action-btn"
+              class="action-btn"
+              type="button"
+              data-state="idle"
+              aria-live="polite"
+            >
+              <span class="action-indicator" aria-hidden="true"></span>
+              <span class="action-copy">
+                <span id="action-label" class="action-label">Molaya Hazırım</span>
+                <span id="action-sublabel" class="action-sublabel">Karşı tarafa bildirim gitmez</span>
+              </span>
+            </button>
+            <button
+              id="miya-btn"
+              class="miya-btn"
+              type="button"
+            >
+              Miya’yı Çağır
+            </button>
+          </div>
         </section>
 
-        <article id="partner-card" class="partner-card" data-state="idle">
-          <div class="partner-header">
-            <span id="partner-name" class="partner-name">Partner</span>
-            <span class="status-pill" id="partner-pill">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="partner-pill-text">Odakta</span>
-            </span>
-          </div>
-          <p id="partner-status" class="partner-status">Çalışıyor</p>
-        </article>
+        <aside class="workspace-rail" aria-label="Durum ve müzik kontrolleri">
+          <section class="rail-section" aria-label="Şu anki durumun">
+            <div
+              id="status-picker"
+              class="status-picker"
+              role="group"
+              aria-label="Şu an ne yapıyorsun?"
+            ></div>
+          </section>
 
-        <div class="action-area">
-          <button
-            id="action-btn"
-            class="action-btn"
-            type="button"
-            data-state="idle"
-            aria-live="polite"
-          >
-            <span class="action-indicator" aria-hidden="true"></span>
-            <span id="action-label" class="action-label">Molaya Hazırım</span>
-            <span id="action-sublabel" class="action-sublabel">Karşı tarafa bildirim gitmez</span>
-          </button>
-          <button
-            id="miya-btn"
-            class="miya-btn"
-            type="button"
-          >
-            Miya'yı Çağır
-          </button>
-        </div>
-      </section>
+          <section class="rail-section" aria-label="Konuşma balonu">
+            <form id="message-form" class="message-form" autocomplete="off">
+              <label class="sr-only" for="message-input">Durum mesajın</label>
+              <input
+                id="message-input"
+                class="message-input"
+                type="text"
+                maxlength="140"
+                placeholder="Karakterinin üstünde görünecek mesajın…"
+              >
+              <button id="message-submit" class="message-submit" type="submit">Yaz</button>
+            </form>
+          </section>
+
+          <section class="music-card" aria-label="Mola müziği">
+            <div class="music-row">
+              <span class="music-who" id="music-name-me">Ben</span>
+              <input
+                id="music-input"
+                class="music-input"
+                type="url"
+                inputmode="url"
+                placeholder="YouTube / YT Music linki yapıştır…"
+              >
+              <button id="music-save" class="music-btn" type="button">Ekle</button>
+              <button id="music-play-me" class="music-btn music-play" type="button" title="Kendi müziğini çal" aria-label="Kendi müziğini çal" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4"/>
+                </svg>
+              </button>
+            </div>
+            <div class="music-row">
+              <span class="music-who" id="music-name-partner">Partner</span>
+              <span id="music-track-partner" class="music-track">Müzik eklemedi</span>
+              <button id="music-play-partner" class="music-btn music-play" type="button" title="Partnerin müziğini çal" aria-label="Partnerin müziğini çal" hidden>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4"/>
+                </svg>
+              </button>
+            </div>
+            <div id="yt-player-wrap" class="yt-player" hidden>
+              <div id="yt-player"></div>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       <footer class="footer">
         <p id="last-match" class="last-match">Henüz ortak mola yok</p>
