@@ -51,6 +51,11 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
   const figureCanvasEl = document.getElementById("figure-canvas");
   const figureTagAEl = document.getElementById("figure-tag-a");
   const figureTagBEl = document.getElementById("figure-tag-b");
+  const bubbleAE = document.getElementById("bubble-a");
+  const bubbleBE = document.getElementById("bubble-b");
+  const messageForm = document.getElementById("message-form");
+  const messageInput = document.getElementById("message-input");
+  const messageSubmit = document.getElementById("message-submit");
 
   const actionBtn = document.getElementById("action-btn");
   const actionLabelEl = document.getElementById("action-label");
@@ -219,6 +224,23 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
       ]) {
         const meta = STATUS_META[statusOf(id)] || STATUS_META.working;
         el.textContent = `${meta.emoji} ${nameOf(id) || "—"}`;
+      }
+    }
+
+    // Speech bubbles above each figure (bubble-a is always userA's)
+    if (me && partner) {
+      const messageOf = (id) => (me.id === id ? me.message : partner.message);
+      for (const [el, id] of [
+        [bubbleAE, "userA"],
+        [bubbleBE, "userB"],
+      ]) {
+        const text = messageOf(id) || "";
+        el.textContent = text;
+        el.hidden = text.length === 0;
+      }
+      // Keep the composer in sync unless the user is typing in it
+      if (document.activeElement !== messageInput) {
+        messageInput.value = me.message || "";
       }
     }
 
@@ -441,27 +463,52 @@ import { createFigureScene, USER_STATUSES } from "./figures.js";
     }
   }
 
-  async function handleStatusChange(status) {
-    if (isSettingStatus) return;
-    isSettingStatus = true;
+  // Shared POST /api/status helper for status chips, speech bubble and music.
+  async function postExtras(body, errorText) {
     setErrorBanner("");
-
     try {
-      const data = await apiRequest("/api/status", "POST", { status });
+      const data = await apiRequest("/api/status", "POST", body);
       syncDotEl.dataset.status = "online";
-      renderState(data);
+      applyState(data);
+      return true;
     } catch (err) {
       if (err && err.status === 401) {
         clearToken();
         showLockView("Yetkisiz Erişim — Oturum doğrulanamadı.");
-        return;
+        return false;
       }
       syncDotEl.dataset.status = "offline";
-      setErrorBanner("Durum güncellenemedi. Lütfen tekrar dene.");
+      setErrorBanner(errorText);
+      return false;
+    }
+  }
+
+  async function handleStatusChange(status) {
+    if (isSettingStatus) return;
+    isSettingStatus = true;
+    try {
+      await postExtras({ status }, "Durum güncellenemedi. Lütfen tekrar dene.");
     } finally {
       isSettingStatus = false;
     }
   }
+
+  messageForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (isSettingStatus) return;
+    isSettingStatus = true;
+    messageSubmit.disabled = true;
+    try {
+      const ok = await postExtras(
+        { message: messageInput.value },
+        "Mesaj kaydedilemedi. Lütfen tekrar dene.",
+      );
+      if (ok) messageInput.blur();
+    } finally {
+      isSettingStatus = false;
+      messageSubmit.disabled = false;
+    }
+  });
 
   function startPolling() {
     stopPolling();

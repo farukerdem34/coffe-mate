@@ -431,6 +431,89 @@ body {
   right: 4px;
 }
 
+/* Speech bubbles */
+.speech-bubble {
+  position: absolute;
+  top: 8px;
+  max-width: 42%;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface);
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+
+.speech-bubble-a {
+  left: 10px;
+}
+
+.speech-bubble-a::after {
+  left: 16px;
+}
+
+.speech-bubble-b {
+  right: 10px;
+  text-align: right;
+}
+
+.speech-bubble-b::after {
+  right: 16px;
+}
+
+/* Status message form */
+.message-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.message-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.message-input:focus {
+  outline: 2px solid var(--armed-dot);
+  outline-offset: 1px;
+}
+
+.message-submit {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--idle-btn-bg);
+  color: var(--idle-btn-fg);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.message-submit:active {
+  background: var(--idle-btn-bg-active);
+}
+
 /* Stage */
 .stage {
   flex: 1;
