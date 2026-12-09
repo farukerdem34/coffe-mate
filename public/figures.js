@@ -183,13 +183,13 @@ function drawSpeechBubble(bubble, text) {
   const canvas = bubble.canvas;
   const ctx = canvas.getContext("2d");
   const w = 512;
-  const font = "600 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  const font = "700 40px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   ctx.font = font;
 
-  const lines = wrapBubbleLines(ctx, text, w - 76, 3);
-  const lineHeight = 36;
-  const boxH = Math.max(82, lines.length * lineHeight + 42);
-  const tailH = 22;
+  const lines = wrapBubbleLines(ctx, text, w - 72, 3);
+  const lineHeight = 48;
+  const boxH = Math.max(96, lines.length * lineHeight + 44);
+  const tailH = 24;
   const pad = 16;
   const totalH = boxH + tailH + pad * 2;
 
@@ -243,7 +243,7 @@ function drawSpeechBubble(bubble, text) {
   });
 
   bubble.texture.needsUpdate = true;
-  const worldW = 1.65;
+  const worldW = 2.05;
   bubble.aspectW = worldW;
   bubble.aspectH = (worldW * totalH) / w;
 }
@@ -1456,7 +1456,7 @@ export function createFigureScene(canvas) {
       const s = bubble.open;
       bubble.mesh.scale.set(bubble.aspectW * s, bubble.aspectH * s, 1);
       bubble.material.opacity = THREE.MathUtils.clamp(bubble.open * 1.15, 0, 1);
-      bubble.mesh.position.y = 2.42 + Math.sin(t * 2.2 + figure.blinkSeed) * 0.03;
+      bubble.mesh.position.y = 2.48 + Math.sin(t * 2.2 + figure.blinkSeed) * 0.03;
       bubble.mesh.quaternion.copy(figure.root.quaternion).invert().multiply(camera.quaternion);
     }
 
