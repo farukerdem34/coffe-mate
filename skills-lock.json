@@ -14,6 +14,13 @@
       "source": "cloudflare/skills",
       "sourceType": "github"
     },
+    "websocket-engineer": {
+      "commit": "a9c76ea7dd65cf16ab1f035273a96baecd784a32",
+      "computedHash": "609bec04340274286a0dcf98ef118139051c1ff3b1514f717ac5421f3437b389",
+      "skillPath": "plugin/skills/websocket-engineer/SKILL.md",
+      "source": "Jeffallan/claude-skills",
+      "sourceType": "github"
+    },
     "workers-best-practices": {
       "commit": "47dfc2ce969bf62acf8bc231198ade4bb02712e0",
       "computedHash": "7f941bbc549454872a4c7c261bf75a1ef7aaa69666bc85cec91e97cf40c11cc6",
