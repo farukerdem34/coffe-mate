@@ -440,6 +440,127 @@ const PROP_BY_STATUS = {
   coffee: ["mug"],
 };
 
+function buildMiya() {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const fur = mat(0xfbf9f5, 0.92);
+  const furBelly = mat(0xffffff, 0.95);
+  const pink = mat(0xf4a9b8, 0.75);
+  const eyeMat = mat(0x2d3a2e, 0.35);
+  const whiskerMat = mat(0xd8d2c8, 0.8);
+
+  // Obese round body
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 18), fur);
+  torso.scale.set(1.15, 0.92, 1.38);
+  torso.position.set(0, 0.44, 0);
+  bodyGroup.add(torso);
+
+  // Fluffy belly/chest tuft
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), furBelly);
+  belly.scale.set(1.05, 0.85, 0.9);
+  belly.position.set(0, 0.38, 0.28);
+  bodyGroup.add(belly);
+
+  // Head
+  const head = new THREE.Group();
+  head.position.set(0, 0.68, 0.46);
+  bodyGroup.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.28, 22, 18), fur);
+  skull.scale.set(1.12, 0.96, 1.0);
+  head.add(skull);
+
+  // Chubby cheeks
+  for (const s of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), furBelly);
+    cheek.position.set(s * 0.14, -0.05, 0.19);
+    head.add(cheek);
+  }
+
+  // Ears
+  const earGeo = new THREE.ConeGeometry(0.095, 0.19, 4);
+  const innerEarGeo = new THREE.ConeGeometry(0.055, 0.12, 4);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, fur);
+    ear.position.set(s * 0.17, 0.24, 0.02);
+    ear.rotation.z = -s * 0.28;
+    ear.rotation.y = s * 0.3;
+    head.add(ear);
+
+    const inner = new THREE.Mesh(innerEarGeo, pink);
+    inner.position.set(s * 0.17, 0.23, 0.045);
+    inner.rotation.z = -s * 0.28;
+    inner.rotation.y = s * 0.3;
+    head.add(inner);
+  }
+
+  // Eyes
+  const eyes = [];
+  const eyeGeo = new THREE.SphereGeometry(0.042, 12, 10);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(s * 0.11, 0.04, 0.245);
+    head.add(eye);
+    eyes.push(eye);
+  }
+
+  // Pink nose
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), pink);
+  nose.scale.set(1.2, 0.85, 0.8);
+  nose.position.set(0, -0.02, 0.275);
+  head.add(nose);
+
+  // Whiskers
+  const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.2, 6);
+  for (const s of [-1, 1]) {
+    for (const dy of [-0.02, 0.02]) {
+      const w = new THREE.Mesh(whiskerGeo, whiskerMat);
+      w.position.set(s * 0.22, -0.03 + dy, 0.21);
+      w.rotation.z = Math.PI / 2 + s * dy * 2.5;
+      w.rotation.y = -s * 0.2;
+      head.add(w);
+    }
+  }
+
+  // 4 stubby legs
+  const legGeo = new THREE.CapsuleGeometry(0.085, 0.14, 4, 10);
+  const legs = [];
+  for (const [lx, lz] of [
+    [-0.22, 0.26],
+    [0.22, 0.26],
+    [-0.24, -0.26],
+    [0.24, -0.26],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, fur);
+    leg.position.set(lx, 0.14, lz);
+    bodyGroup.add(leg);
+    legs.push(leg);
+  }
+
+  // Fluffy tail
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.45, -0.5);
+  bodyGroup.add(tailPivot);
+  const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.36, 4, 10), fur);
+  tail.position.set(0, 0.18, -0.08);
+  tail.rotation.x = -0.55;
+  tailPivot.add(tail);
+
+  // Shadow blob
+  const blob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.09 }),
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.015;
+  root.add(blob);
+
+  root.visible = false;
+  return { root, bodyGroup, head, eyes, legs, tailPivot };
+}
+
 function applyStatusProps(figure) {
   const active = PROP_BY_STATUS[figure.status] || [];
   for (const [name, prop] of Object.entries(figure.props)) {
@@ -481,6 +602,7 @@ export function createFigureScene(canvas) {
     ["userB", 1.15, -0.16],
   ]) {
     const figure = figures[id];
+    figure.baseX = x;
     figure.root.position.x = x;
     figure.root.rotation.y = rotY;
     scene.add(figure.root);
@@ -489,6 +611,12 @@ export function createFigureScene(canvas) {
     blob.position.set(x, 0.01, 0.1);
     scene.add(blob);
   }
+
+  const miya = buildMiya();
+  scene.add(miya.root);
+  let miyaStart = -1;
+  const miyaDuration = 5.5;
+  let miyaOnEnd = null;
 
   function resize() {
     const host = canvas.parentElement;
@@ -563,6 +691,43 @@ export function createFigureScene(canvas) {
     } else {
       figure.root.position.y = THREE.MathUtils.damp(figure.root.position.y, 0, 6, delta);
     }
+
+    if (miyaStart >= 0 && !REDUCED_MOTION) {
+      const seed = figure.blinkSeed;
+      figure.root.position.x = figure.baseX + Math.sin(elapsed * 55 + seed) * 0.045;
+      figure.root.position.y += Math.cos(elapsed * 62 + seed) * 0.03;
+      figure.root.rotation.z = Math.sin(elapsed * 48 + seed) * 0.045;
+    } else {
+      figure.root.position.x = THREE.MathUtils.damp(figure.root.position.x, figure.baseX, 10, delta);
+      figure.root.rotation.z = THREE.MathUtils.damp(figure.root.rotation.z, 0, 10, delta);
+    }
+  }
+
+  function tickMiya(elapsed) {
+    if (miyaStart < 0) return;
+    const u = (elapsed - miyaStart) / miyaDuration;
+    if (u >= 1) {
+      miya.root.visible = false;
+      miyaStart = -1;
+      const done = miyaOnEnd;
+      miyaOnEnd = null;
+      if (done) done();
+      return;
+    }
+    miya.root.visible = true;
+    const x = -3.4 + u * 6.8;
+    miya.root.position.set(x, 0, 0.72);
+    miya.root.rotation.y = Math.PI / 2;
+
+    if (!REDUCED_MOTION) {
+      miya.bodyGroup.rotation.z = Math.sin(elapsed * 10) * 0.08;
+      miya.bodyGroup.position.y = Math.abs(Math.sin(elapsed * 10)) * 0.04;
+      miya.legs.forEach((leg, i) => {
+        leg.rotation.x = Math.sin(elapsed * 12 + (i % 2 ? Math.PI : 0)) * 0.35;
+      });
+      miya.tailPivot.rotation.z = Math.sin(elapsed * 6) * 0.35;
+      miya.head.rotation.z = Math.sin(elapsed * 5) * 0.1;
+    }
   }
 
   renderer.setAnimationLoop(() => {
@@ -573,6 +738,7 @@ export function createFigureScene(canvas) {
     for (const figure of Object.values(figures)) {
       tickFigure(figure, t, elapsed, delta);
     }
+    tickMiya(elapsed);
     renderer.render(scene, camera);
   });
 
@@ -592,6 +758,12 @@ export function createFigureScene(canvas) {
       for (const figure of Object.values(figures)) {
         figure.celebrateUntil = until;
       }
+    },
+    summonMiya(onEnd) {
+      if (miyaStart >= 0) return false;
+      miyaStart = timer.getElapsed();
+      miyaOnEnd = typeof onEnd === "function" ? onEnd : null;
+      return true;
     },
     dispose() {
       renderer.setAnimationLoop(null);
