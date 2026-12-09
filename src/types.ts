@@ -18,6 +18,10 @@ export const USER_STATUSES = [
   "sleeping",
   "reading",
   "coffee",
+  "shopping",
+  "gym",
+  "tennis",
+  "gaming",
 ] as const;
 
 export type UserStatus = (typeof USER_STATUSES)[number];
