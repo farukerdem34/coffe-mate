@@ -594,8 +594,11 @@ import { playVideo } from "./music.js";
     if (!user || !user.music) return;
     ytPlayerWrapEl.hidden = false;
     try {
-      await playVideo(ytPlayerEl, user.music);
+      await playVideo(ytPlayerEl, user.music, (isPlaying) => {
+        figures?.setDancing?.(isPlaying);
+      });
     } catch {
+      figures?.setDancing?.(false);
       setErrorBanner("Müzik oynatılamadı. Bağlantını kontrol edip tekrar dene.");
     }
   }
