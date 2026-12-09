@@ -393,6 +393,44 @@ body {
   color: var(--armed-fg);
 }
 
+/* Figure stage */
+.figure-stage {
+  position: relative;
+  height: clamp(190px, 30vh, 250px);
+}
+
+.figure-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.figure-tag {
+  position: absolute;
+  bottom: 4px;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.figure-tag-a {
+  left: 4px;
+}
+
+.figure-tag-b {
+  right: 4px;
+}
+
 /* Stage */
 .stage {
   flex: 1;

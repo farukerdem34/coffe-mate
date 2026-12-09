@@ -15,7 +15,10 @@
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/icon.svg">
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js" } }
+  </script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +93,12 @@
       ></div>
 
       <section class="stage" aria-label="Mola durumu">
+        <section class="figure-stage" aria-label="Sen ve mola arkadaşın">
+          <canvas id="figure-canvas"></canvas>
+          <span id="figure-tag-a" class="figure-tag figure-tag-a"></span>
+          <span id="figure-tag-b" class="figure-tag figure-tag-b"></span>
+        </section>
+
         <article id="partner-card" class="partner-card" data-state="idle">
           <div class="partner-header">
             <span id="partner-name" class="partner-name">Partner</span>

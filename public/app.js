@@ -1,3 +1,5 @@
+import { createFigureScene, USER_STATUSES } from "./figures.js";
+
 (() => {
   "use strict";
 
@@ -13,6 +15,13 @@
     reading: { emoji: "📖", label: "Kitap okuyor", chip: "Kitap okuyorum" },
     coffee: { emoji: "☕", label: "Kahve molasında", chip: "Kahvedeyim" },
   };
+
+  // self-check: UI labels must cover every status the Worker and figures know
+  for (const status of USER_STATUSES) {
+    if (!STATUS_META[status]) {
+      console.error(`app: missing label for status ${status}`);
+    }
+  }
 
   const timeFormatter = new Intl.DateTimeFormat("tr-TR", {
     hour: "2-digit",
@@ -39,6 +48,9 @@
   const partnerPillTextEl = document.getElementById("partner-pill-text");
   const partnerStatusEl = document.getElementById("partner-status");
   const statusPickerEl = document.getElementById("status-picker");
+  const figureCanvasEl = document.getElementById("figure-canvas");
+  const figureTagAEl = document.getElementById("figure-tag-a");
+  const figureTagBEl = document.getElementById("figure-tag-b");
 
   const actionBtn = document.getElementById("action-btn");
   const actionLabelEl = document.getElementById("action-label");
@@ -52,6 +64,7 @@
   let isFetchingStatus = false;
   let isToggling = false;
   let isSettingStatus = false;
+  let figures = null;
 
   function getStoredToken() {
     try {
@@ -185,6 +198,22 @@
     updateStatusPicker(me && me.status ? me.status : "working");
     meNameEl.textContent = me && me.name ? me.name : "Ben";
     partnerNameEl.textContent = partner && partner.name ? partner.name : "Partner";
+
+    if (figures && me && partner) {
+      figures.setStatus(me.id, me.status);
+      figures.setStatus(partner.id, partner.status);
+      figures.setReady(me.id, me.ready);
+      figures.setReady(partner.id, partner.ready);
+      const nameOf = (id) => (me.id === id ? me.name : partner.name);
+      const statusOf = (id) => (me.id === id ? me.status : partner.status);
+      for (const [el, id] of [
+        [figureTagAEl, "userA"],
+        [figureTagBEl, "userB"],
+      ]) {
+        const meta = STATUS_META[statusOf(id)] || STATUS_META.working;
+        el.textContent = `${meta.emoji} ${nameOf(id) || "—"}`;
+      }
+    }
 
     // Partner card
     if (partner && partner.ready) {
@@ -321,6 +350,7 @@
       ) {
         showMatchBanner();
         showMatchNotification(data.partner && data.partner.name);
+        if (figures) figures.celebrate();
       }
 
       return true;
@@ -361,6 +391,7 @@
       if (data.action === "matched") {
         showMatchBanner();
         showMatchNotification(data.partner && data.partner.name);
+        if (figures) figures.celebrate();
       }
     } catch (err) {
       if (err && err.status === 401) {
@@ -496,6 +527,13 @@
     bootstrapTokenFromUrl();
     registerServiceWorker();
     buildStatusPicker();
+
+    try {
+      figures = createFigureScene(figureCanvasEl);
+    } catch {
+      // shortcut: no WebGL context → page keeps working without the 3D stage
+      figures = null;
+    }
 
     if (!getStoredToken()) {
       showLockView("");
