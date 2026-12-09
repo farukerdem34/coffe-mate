@@ -55,6 +55,7 @@ import { playVideo } from "./music.js";
   const bubbleAE = document.getElementById("bubble-a");
   const bubbleBE = document.getElementById("bubble-b");
   const messageForm = document.getElementById("message-form");
+  const miyaBtn = document.getElementById("miya-btn");
   const messageInput = document.getElementById("message-input");
   const messageSubmit = document.getElementById("message-submit");
   const musicNameMeEl = document.getElementById("music-name-me");
@@ -522,17 +523,47 @@ import { playVideo } from "./music.js";
     }
   }
 
+  function isMiyaCallMessage(text) {
+    const normalized = String(text || "")
+      .toLocaleLowerCase("tr-TR")
+      .replace(/ı/g, "i")
+      .replace(/[^a-z]/g, "");
+    return /(pisipisi|psps)/.test(normalized);
+  }
+
+  function callMiya() {
+    if (!figures) return;
+    const started = figures.summonMiya(() => {
+      document.body.classList.remove("earthquake");
+      if (miyaBtn) miyaBtn.disabled = false;
+    });
+    if (started) {
+      document.body.classList.add("earthquake");
+      if (miyaBtn) miyaBtn.disabled = true;
+    }
+  }
+
+  if (miyaBtn) {
+    miyaBtn.addEventListener("click", callMiya);
+  }
+
   messageForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (isSettingStatus) return;
     isSettingStatus = true;
     messageSubmit.disabled = true;
+    const text = messageInput.value;
     try {
       const ok = await postExtras(
-        { message: messageInput.value },
+        { message: text },
         "Mesaj kaydedilemedi. Lütfen tekrar dene.",
       );
-      if (ok) messageInput.blur();
+      if (ok) {
+        messageInput.blur();
+        if (isMiyaCallMessage(text)) {
+          callMiya();
+        }
+      }
     } finally {
       isSettingStatus = false;
       messageSubmit.disabled = false;

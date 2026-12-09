@@ -840,3 +840,47 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+.miya-btn {
+  margin-top: 10px;
+  padding: 10px 18px;
+  border: 1px solid rgba(120, 108, 92, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.miya-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.92);
+  transform: translateY(-1px);
+}
+
+.miya-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@keyframes earthquake-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-3px, 2px) rotate(-1.2deg); }
+  30% { transform: translate(3px, -2px) rotate(1.2deg); }
+  45% { transform: translate(-3px, -1px) rotate(-0.8deg); }
+  60% { transform: translate(3px, 2px) rotate(0.9deg); }
+  75% { transform: translate(-2px, 1px) rotate(-0.7deg); }
+  90% { transform: translate(2px, -1px) rotate(0.6deg); }
+}
+
+body.earthquake button {
+  animation: earthquake-shake 0.22s infinite linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.earthquake button {
+    animation: none;
+  }
+}
