@@ -25,6 +25,10 @@ export interface UserState {
   ready: boolean;
   since: number | null;
   status: UserStatus;
+  /** Speech bubble text above the figure; "" = none. */
+  message: string;
+  /** YouTube video id; "" = none. */
+  music: string;
 }
 
 export interface BreakState {
@@ -32,12 +36,19 @@ export interface BreakState {
   lastMatchAt: number | null;
 }
 
+/** Accepted shape for partial user updates (status picker, speech bubble, music). */
+export type UserExtras = Partial<
+  Pick<UserState, "status" | "message" | "music">
+>;
+
 export interface ApiUserView {
   id: UserId;
   name: string;
   ready: boolean;
   since: number | null;
   status: UserStatus;
+  message: string;
+  music: string;
 }
 
 export interface StatusResponse {

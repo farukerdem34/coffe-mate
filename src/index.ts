@@ -2,12 +2,14 @@ import { authenticateRequest } from "./auth";
 import { sendBreakMatchNotification } from "./notify";
 import {
   getBreakState,
-  setUserStatus,
+  MAX_MESSAGE_LENGTH,
+  parseYouTubeVideoId,
   toggleUserBreak,
   toStatusResponse,
+  updateUser,
 } from "./state";
 import { USER_STATUSES } from "./types";
-import type { Env, ToggleResponse, UserStatus } from "./types";
+import type { Env, ToggleResponse, UserExtras } from "./types";
 
 function jsonResponse(
   body: unknown,
@@ -42,22 +44,56 @@ async function handleApiRequest(
     }
 
     if (request.method === "POST") {
-      let status: unknown;
+      let body: unknown;
       try {
-        const body: unknown = await request.json();
-        status =
-          typeof body === "object" && body !== null
-            ? (body as Record<string, unknown>).status
-            : undefined;
+        body = await request.json();
       } catch {
         return jsonResponse({ error: "Bad Request" }, 400);
       }
 
-      if (!(USER_STATUSES as readonly unknown[]).includes(status)) {
-        return jsonResponse({ error: "Invalid status" }, 400);
+      if (typeof body !== "object" || body === null) {
+        return jsonResponse({ error: "Bad Request" }, 400);
       }
 
-      const state = await setUserStatus(env, userId, status as UserStatus);
+      const raw = body as Record<string, unknown>;
+      const extras: UserExtras = {};
+
+      if (raw.status !== undefined) {
+        if (!(USER_STATUSES as readonly unknown[]).includes(raw.status)) {
+          return jsonResponse({ error: "Invalid status" }, 400);
+        }
+        extras.status = raw.status as UserExtras["status"];
+      }
+
+      if (raw.message !== undefined) {
+        if (typeof raw.message !== "string") {
+          return jsonResponse({ error: "Invalid message" }, 400);
+        }
+        const message = raw.message.trim();
+        if (message.length > MAX_MESSAGE_LENGTH) {
+          return jsonResponse({ error: "Message too long" }, 400);
+        }
+        extras.message = message;
+      }
+
+      if (raw.music !== undefined) {
+        if (typeof raw.music !== "string") {
+          return jsonResponse({ error: "Invalid music" }, 400);
+        }
+        // "" clears the track; anything else must be a parseable YouTube link.
+        const videoId =
+          raw.music.trim() === "" ? "" : parseYouTubeVideoId(raw.music);
+        if (videoId === null) {
+          return jsonResponse({ error: "Invalid YouTube link" }, 400);
+        }
+        extras.music = videoId;
+      }
+
+      if (Object.keys(extras).length === 0) {
+        return jsonResponse({ error: "Nothing to update" }, 400);
+      }
+
+      const state = await updateUser(env, userId, extras);
       return jsonResponse(toStatusResponse(state, userId, env));
     }
 

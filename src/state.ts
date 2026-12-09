@@ -4,6 +4,7 @@ import type {
   Env,
   StatusResponse,
   ToggleAction,
+  UserExtras,
   UserId,
   UserState,
   UserStatus,
@@ -14,12 +15,60 @@ const DEFAULT_NAME_A = "Kullanıcı A";
 const DEFAULT_NAME_B = "Kullanıcı B";
 
 const DEFAULT_STATUS: UserStatus = "working";
+export const MAX_MESSAGE_LENGTH = 140;
+const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+// Accepts a bare video id, youtu.be/, watch?v=, /embed/, /shorts/, /live/ links
+// (incl. music.youtube.com). Returns the 11-char id or null.
+export function parseYouTubeVideoId(input: string): string | null {
+  const value = input.trim();
+  if (VIDEO_ID_RE.test(value)) {
+    return value;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+
+  const host = url.hostname.replace(/^www\./, "");
+  if (host === "youtu.be") {
+    const id = url.pathname.slice(1).split("/")[0] ?? "";
+    return VIDEO_ID_RE.test(id) ? id : null;
+  }
+  if (host !== "youtube.com" && !host.endsWith(".youtube.com")) {
+    return null;
+  }
+
+  const v = url.searchParams.get("v");
+  if (v && VIDEO_ID_RE.test(v)) {
+    return v;
+  }
+  const pathMatch = /^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/.exec(
+    url.pathname,
+  );
+  return pathMatch ? (pathMatch[1] ?? null) : null;
+}
 
 export function createDefaultState(): BreakState {
   return {
     users: {
-      userA: { ready: false, since: null, status: DEFAULT_STATUS },
-      userB: { ready: false, since: null, status: DEFAULT_STATUS },
+      userA: {
+        ready: false,
+        since: null,
+        status: DEFAULT_STATUS,
+        message: "",
+        music: "",
+      },
+      userB: {
+        ready: false,
+        since: null,
+        status: DEFAULT_STATUS,
+        message: "",
+        music: "",
+      },
     },
     lastMatchAt: null,
   };
@@ -30,6 +79,15 @@ function normalizeStatus(value: unknown): UserStatus {
   return (USER_STATUSES as readonly unknown[]).includes(value)
     ? (value as UserStatus)
     : DEFAULT_STATUS;
+}
+
+// Older KV states carry no message/music; tolerate junk by dropping it.
+function normalizeMessage(value: unknown): string {
+  return typeof value === "string" ? value.slice(0, MAX_MESSAGE_LENGTH) : "";
+}
+
+function normalizeMusic(value: unknown): string {
+  return typeof value === "string" && VIDEO_ID_RE.test(value) ? value : "";
 }
 
 function isValidUserState(value: unknown): value is UserState {
@@ -85,11 +143,15 @@ function parseBreakState(raw: string | null): BreakState {
           ready: rawA.ready as boolean,
           since: rawA.since as number | null,
           status: normalizeStatus(rawA.status),
+          message: normalizeMessage(rawA.message),
+          music: normalizeMusic(rawA.music),
         },
         userB: {
           ready: rawB.ready as boolean,
           since: rawB.since as number | null,
           status: normalizeStatus(rawB.status),
+          message: normalizeMessage(rawB.message),
+          music: normalizeMusic(rawB.music),
         },
       },
       lastMatchAt: candidate.lastMatchAt as number | null,
@@ -123,23 +185,15 @@ export async function toggleUserBreak(
   let action: ToggleAction;
 
   if (me.ready) {
-    state.users[userId] = { ready: false, since: null, status: me.status };
+    state.users[userId] = { ...me, ready: false, since: null };
     action = "cancelled";
   } else if (partner.ready) {
-    state.users.userA = {
-      ready: false,
-      since: null,
-      status: state.users.userA.status,
-    };
-    state.users.userB = {
-      ready: false,
-      since: null,
-      status: state.users.userB.status,
-    };
+    state.users.userA = { ...state.users.userA, ready: false, since: null };
+    state.users.userB = { ...state.users.userB, ready: false, since: null };
     state.lastMatchAt = now;
     action = "matched";
   } else {
-    state.users[userId] = { ready: true, since: now, status: me.status };
+    state.users[userId] = { ...me, ready: true, since: now };
     action = "armed";
   }
 
@@ -148,13 +202,13 @@ export async function toggleUserBreak(
   return { state, action };
 }
 
-export async function setUserStatus(
+export async function updateUser(
   env: Env,
   userId: UserId,
-  status: UserStatus,
+  extras: UserExtras,
 ): Promise<BreakState> {
   const state = await getBreakState(env);
-  state.users[userId] = { ...state.users[userId], status };
+  state.users[userId] = { ...state.users[userId], ...extras };
   await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
   return state;
 }
@@ -182,6 +236,8 @@ export function toStatusResponse(
       ready: state.users[userId].ready,
       since: state.users[userId].since,
       status: state.users[userId].status,
+      message: state.users[userId].message,
+      music: state.users[userId].music,
     },
     partner: {
       id: partnerId,
@@ -189,6 +245,8 @@ export function toStatusResponse(
       ready: state.users[partnerId].ready,
       since: state.users[partnerId].since,
       status: state.users[partnerId].status,
+      message: state.users[partnerId].message,
+      music: state.users[partnerId].music,
     },
     lastMatchAt: state.lastMatchAt,
   };
@@ -199,4 +257,19 @@ console.assert(
   normalizeStatus("coffee") === "coffee" &&
     normalizeStatus("bogus") === DEFAULT_STATUS,
   "normalizeStatus is broken",
+);
+
+// self-check: YouTube link parsing covers the common URL shapes and rejects junk
+console.assert(
+  parseYouTubeVideoId("dQw4w9WgXcQ") === "dQw4w9WgXcQ" &&
+    parseYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc") ===
+      "dQw4w9WgXcQ" &&
+    parseYouTubeVideoId(
+      "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x",
+    ) === "dQw4w9WgXcQ" &&
+    parseYouTubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ") ===
+      "dQw4w9WgXcQ" &&
+    parseYouTubeVideoId("https://example.com/watch?v=dQw4w9WgXcQ") === null &&
+    parseYouTubeVideoId("not a link") === null,
+  "parseYouTubeVideoId is broken",
 );
