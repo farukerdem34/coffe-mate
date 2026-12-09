@@ -355,6 +355,44 @@ body {
   color: var(--error-fg);
 }
 
+/* Status picker */
+.status-picker {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.status-picker::-webkit-scrollbar {
+  display: none;
+}
+
+.status-chip {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.status-chip:active {
+  transform: scale(0.97);
+}
+
+.status-chip[aria-pressed="true"] {
+  background: var(--armed-bg);
+  border-color: var(--armed-border);
+  color: var(--armed-fg);
+}
+
 /* Stage */
 .stage {
   flex: 1;

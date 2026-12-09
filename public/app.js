@@ -5,6 +5,15 @@
   const POLL_INTERVAL_MS = 15000;
   const MATCH_BANNER_MS = 6000;
 
+  // Mirror of USER_STATUSES on the Worker; chip = first person, label = third person.
+  const STATUS_META = {
+    working: { emoji: "💻", label: "Çalışıyor", chip: "Çalışıyorum" },
+    eating: { emoji: "🍽️", label: "Yemek yiyor", chip: "Yemek yiyorum" },
+    sleeping: { emoji: "😴", label: "Uyuyor", chip: "Uyuyorum" },
+    reading: { emoji: "📖", label: "Kitap okuyor", chip: "Kitap okuyorum" },
+    coffee: { emoji: "☕", label: "Kahve molasında", chip: "Kahvedeyim" },
+  };
+
   const timeFormatter = new Intl.DateTimeFormat("tr-TR", {
     hour: "2-digit",
     minute: "2-digit",
@@ -29,6 +38,7 @@
   const partnerNameEl = document.getElementById("partner-name");
   const partnerPillTextEl = document.getElementById("partner-pill-text");
   const partnerStatusEl = document.getElementById("partner-status");
+  const statusPickerEl = document.getElementById("status-picker");
 
   const actionBtn = document.getElementById("action-btn");
   const actionLabelEl = document.getElementById("action-label");
@@ -41,6 +51,7 @@
   let matchBannerTimerId = null;
   let isFetchingStatus = false;
   let isToggling = false;
+  let isSettingStatus = false;
 
   function getStoredToken() {
     try {
@@ -171,6 +182,7 @@
     currentState = state;
     const { me, partner, lastMatchAt } = state;
 
+    updateStatusPicker(me && me.status ? me.status : "working");
     meNameEl.textContent = me && me.name ? me.name : "Ben";
     partnerNameEl.textContent = partner && partner.name ? partner.name : "Partner";
 
@@ -184,8 +196,9 @@
         : "Molaya hazır";
     } else {
       partnerCard.dataset.state = "idle";
+      const meta = STATUS_META[partner.status] || STATUS_META.working;
       partnerPillTextEl.textContent = "Odakta";
-      partnerStatusEl.textContent = "Çalışıyor";
+      partnerStatusEl.textContent = `${meta.emoji} ${meta.label}`;
     }
 
     // Primary action button
@@ -217,7 +230,7 @@
     }
   }
 
-  async function apiRequest(path, method) {
+  async function apiRequest(path, method, body) {
     const token = getStoredToken();
     if (!token) {
       const err = new Error("NO_TOKEN");
@@ -231,7 +244,9 @@
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
 
     if (response.status === 401) {
@@ -361,6 +376,50 @@
     }
   }
 
+  function buildStatusPicker() {
+    for (const [id, meta] of Object.entries(STATUS_META)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "status-chip";
+      btn.dataset.status = id;
+      btn.setAttribute("aria-pressed", "false");
+      btn.textContent = `${meta.emoji} ${meta.chip}`;
+      btn.addEventListener("click", () => handleStatusChange(id));
+      statusPickerEl.appendChild(btn);
+    }
+  }
+
+  function updateStatusPicker(activeStatus) {
+    for (const btn of statusPickerEl.querySelectorAll(".status-chip")) {
+      btn.setAttribute(
+        "aria-pressed",
+        String(btn.dataset.status === activeStatus),
+      );
+    }
+  }
+
+  async function handleStatusChange(status) {
+    if (isSettingStatus) return;
+    isSettingStatus = true;
+    setErrorBanner("");
+
+    try {
+      const data = await apiRequest("/api/status", "POST", { status });
+      syncDotEl.dataset.status = "online";
+      renderState(data);
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearToken();
+        showLockView("Yetkisiz Erişim — Oturum doğrulanamadı.");
+        return;
+      }
+      syncDotEl.dataset.status = "offline";
+      setErrorBanner("Durum güncellenemedi. Lütfen tekrar dene.");
+    } finally {
+      isSettingStatus = false;
+    }
+  }
+
   function startPolling() {
     stopPolling();
     if (document.visibilityState !== "visible") return;
@@ -436,6 +495,7 @@
   async function init() {
     bootstrapTokenFromUrl();
     registerServiceWorker();
+    buildStatusPicker();
 
     if (!getStoredToken()) {
       showLockView("");
