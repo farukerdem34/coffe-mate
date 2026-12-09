@@ -11,9 +11,20 @@ export interface Env {
 
 export type UserId = "userA" | "userB";
 
+export const USER_STATUSES = [
+  "working",
+  "eating",
+  "sleeping",
+  "reading",
+  "coffee",
+] as const;
+
+export type UserStatus = (typeof USER_STATUSES)[number];
+
 export interface UserState {
   ready: boolean;
   since: number | null;
+  status: UserStatus;
 }
 
 export interface BreakState {
@@ -26,6 +37,7 @@ export interface ApiUserView {
   name: string;
   ready: boolean;
   since: number | null;
+  status: UserStatus;
 }
 
 export interface StatusResponse {

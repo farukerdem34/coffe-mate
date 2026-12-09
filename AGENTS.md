@@ -28,7 +28,7 @@ No test suite exists. New non-trivial logic gets a small self-check/assert; don'
 
 ## Architecture
 
-Single KV key `break_state` holds `{ users: {userA,userB: {ready,since}}, lastMatchAt }`. `toggleUserBreak` implements the state machine:
+Single KV key `break_state` holds `{ users: {userA,userB: {ready,since,status}}, lastMatchAt }`. `status` is one of `USER_STATUSES` (`working|eating|sleeping|reading|coffee`), orthogonal to `ready`; toggle resets keep each user's status. `toggleUserBreak` implements the state machine:
 
 - me.ready → cancel (silent, no notify)
 - !me.ready && partner.ready → match: reset BOTH users to ready=false, set lastMatchAt=now, notify via Telegram

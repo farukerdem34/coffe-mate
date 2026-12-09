@@ -1,3 +1,4 @@
+import { USER_STATUSES } from "./types";
 import type {
   BreakState,
   Env,
@@ -5,20 +6,30 @@ import type {
   ToggleAction,
   UserId,
   UserState,
+  UserStatus,
 } from "./types";
 
 const STATE_KEY = "break_state";
 const DEFAULT_NAME_A = "Kullanıcı A";
 const DEFAULT_NAME_B = "Kullanıcı B";
 
+const DEFAULT_STATUS: UserStatus = "working";
+
 export function createDefaultState(): BreakState {
   return {
     users: {
-      userA: { ready: false, since: null },
-      userB: { ready: false, since: null },
+      userA: { ready: false, since: null, status: DEFAULT_STATUS },
+      userB: { ready: false, since: null, status: DEFAULT_STATUS },
     },
     lastMatchAt: null,
   };
+}
+
+// KV states written before statuses existed carry no status field.
+function normalizeStatus(value: unknown): UserStatus {
+  return (USER_STATUSES as readonly unknown[]).includes(value)
+    ? (value as UserStatus)
+    : DEFAULT_STATUS;
 }
 
 function isValidUserState(value: unknown): value is UserState {
@@ -66,10 +77,20 @@ function parseBreakState(raw: string | null): BreakState {
       return createDefaultState();
     }
 
+    const rawA = users.userA as unknown as Record<string, unknown>;
+    const rawB = users.userB as unknown as Record<string, unknown>;
     return {
       users: {
-        userA: { ready: users.userA.ready, since: users.userA.since },
-        userB: { ready: users.userB.ready, since: users.userB.since },
+        userA: {
+          ready: rawA.ready as boolean,
+          since: rawA.since as number | null,
+          status: normalizeStatus(rawA.status),
+        },
+        userB: {
+          ready: rawB.ready as boolean,
+          since: rawB.since as number | null,
+          status: normalizeStatus(rawB.status),
+        },
       },
       lastMatchAt: candidate.lastMatchAt as number | null,
     };
@@ -102,21 +123,40 @@ export async function toggleUserBreak(
   let action: ToggleAction;
 
   if (me.ready) {
-    state.users[userId] = { ready: false, since: null };
+    state.users[userId] = { ready: false, since: null, status: me.status };
     action = "cancelled";
   } else if (partner.ready) {
-    state.users.userA = { ready: false, since: null };
-    state.users.userB = { ready: false, since: null };
+    state.users.userA = {
+      ready: false,
+      since: null,
+      status: state.users.userA.status,
+    };
+    state.users.userB = {
+      ready: false,
+      since: null,
+      status: state.users.userB.status,
+    };
     state.lastMatchAt = now;
     action = "matched";
   } else {
-    state.users[userId] = { ready: true, since: now };
+    state.users[userId] = { ready: true, since: now, status: me.status };
     action = "armed";
   }
 
   await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
 
   return { state, action };
+}
+
+export async function setUserStatus(
+  env: Env,
+  userId: UserId,
+  status: UserStatus,
+): Promise<BreakState> {
+  const state = await getBreakState(env);
+  state.users[userId] = { ...state.users[userId], status };
+  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
+  return state;
 }
 
 function resolveUserName(userId: UserId, env: Env): string {
@@ -141,13 +181,22 @@ export function toStatusResponse(
       name: resolveUserName(userId, env),
       ready: state.users[userId].ready,
       since: state.users[userId].since,
+      status: state.users[userId].status,
     },
     partner: {
       id: partnerId,
       name: resolveUserName(partnerId, env),
       ready: state.users[partnerId].ready,
       since: state.users[partnerId].since,
+      status: state.users[partnerId].status,
     },
     lastMatchAt: state.lastMatchAt,
   };
 }
+
+// self-check: status validation accepts every known status and defaults the rest
+console.assert(
+  normalizeStatus("coffee") === "coffee" &&
+    normalizeStatus("bogus") === DEFAULT_STATUS,
+  "normalizeStatus is broken",
+);
