@@ -5,11 +5,19 @@ compatibility_date = "2025-12-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/ws"]
 
 [[kv_namespaces]]
 binding = "COFFE_MATE_KV"
 id = "put_your_kv_namespace_id_its_not_secret_btw_:)"
+
+[[durable_objects.bindings]]
+name = "BREAK_ROOM"
+class_name = "BreakRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BreakRoom"]
 
 [vars]
 NAME_A = "Kullanıcı A"

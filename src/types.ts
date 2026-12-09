@@ -1,6 +1,7 @@
 export interface Env {
   COFFE_MATE_KV: KVNamespace;
   ASSETS: Fetcher;
+  BREAK_ROOM: DurableObjectNamespace;
   TOKEN_A?: string;
   TOKEN_B?: string;
   NAME_A?: string;

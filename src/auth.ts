@@ -29,15 +29,10 @@ function extractBearerToken(request: Request): string | null {
   return token && token.length > 0 ? token : null;
 }
 
-export async function authenticateRequest(
-  request: Request,
+export async function authenticateToken(
+  token: string,
   env: Env,
 ): Promise<UserId | null> {
-  const token = extractBearerToken(request);
-  if (!token) {
-    return null;
-  }
-
   const [isUserA, isUserB] = await Promise.all([
     timingSafeTokenEqual(token, env.TOKEN_A),
     timingSafeTokenEqual(token, env.TOKEN_B),
@@ -52,4 +47,16 @@ export async function authenticateRequest(
   }
 
   return null;
+}
+
+export async function authenticateRequest(
+  request: Request,
+  env: Env,
+): Promise<UserId | null> {
+  const token = extractBearerToken(request);
+  if (!token) {
+    return null;
+  }
+
+  return authenticateToken(token, env);
 }
