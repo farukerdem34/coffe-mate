@@ -2,6 +2,9 @@
 // userB = fluffy hat & knit scarf) that act out each user's activity status.
 // Procedural posing only — no model files, no build step.
 import * as THREE from "three";
+import { createWeatherSystem, SEASONS, WEATHERS } from "./weather.js";
+
+export { SEASONS, WEATHERS };
 
 export const USER_STATUSES = [
   "working",
@@ -2577,7 +2580,7 @@ export function createFigureScene(canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const envRT = createStudioEnvMap(renderer);
@@ -2590,7 +2593,8 @@ export function createFigureScene(canvas) {
   camera.lookAt(0, 1.24, 0);
 
   // 3-point studio rig: warm key with soft shadows + cool Dusk rim + soft ambient bounce
-  scene.add(new THREE.HemisphereLight(0xfff5e9, 0x3b3d52, 0.92));
+  const hemi = new THREE.HemisphereLight(0xfff5e9, 0x3b3d52, 0.92);
+  scene.add(hemi);
 
   const key = new THREE.DirectionalLight(0xfff6ea, 1.75);
   key.position.set(2.4, 4.8, 3.8);
@@ -2614,6 +2618,13 @@ export function createFigureScene(canvas) {
   const warmFill = new THREE.DirectionalLight(0xffdfc2, 0.42);
   warmFill.position.set(-2.5, 1.6, 2.8);
   scene.add(warmFill);
+
+  const weatherSystem = createWeatherSystem({
+    scene,
+    renderer,
+    lights: { hemi, key, rim, warmFill },
+    reducedMotion: REDUCED_MOTION,
+  });
 
   // Invisible shadow catcher floor so characters cast soft real shadows
   const shadowFloor = new THREE.Mesh(
@@ -2857,15 +2868,20 @@ export function createFigureScene(canvas) {
       );
     } else {
       const baseRot = figure.tailGroup.userData.baseRot;
+      const wind = weatherSystem.getWindStrength();
+      const windFlutter =
+        !REDUCED_MOTION && wind > 0.3
+          ? (wind - 0.3) * 0.52
+          : 0;
       figure.tailGroup.rotation.x = THREE.MathUtils.damp(
         figure.tailGroup.rotation.x,
-        baseRot.x,
+        baseRot.x - windFlutter * (0.45 + Math.sin(t * 11 + figure.blinkSeed) * 0.2),
         8,
         delta,
       );
       figure.tailGroup.rotation.z = THREE.MathUtils.damp(
         figure.tailGroup.rotation.z,
-        baseRot.z,
+        baseRot.z + windFlutter * (0.65 + Math.cos(t * 9.5 + figure.blinkSeed) * 0.3),
         8,
         delta,
       );
@@ -2984,6 +3000,7 @@ export function createFigureScene(canvas) {
       tickFigure(id, figure, t, elapsed, delta);
     }
     tickMiya(elapsed);
+    weatherSystem.update(elapsed, delta);
     renderer.render(scene, camera);
   });
 
@@ -3026,6 +3043,9 @@ export function createFigureScene(canvas) {
     setDancing(next) {
       dancing = Boolean(next);
     },
+    setAtmosphere(season, weather) {
+      weatherSystem.setAtmosphere(season, weather);
+    },
     celebrate() {
       const until = timer.getElapsed() + 2.4;
       for (const figure of Object.values(figures)) {
@@ -3042,6 +3062,7 @@ export function createFigureScene(canvas) {
       renderer.setAnimationLoop(null);
       observer.disconnect();
       timer.dispose();
+      weatherSystem.dispose();
       scene.traverse((child) => {
         if (child.isMesh || child.isSprite) {
           child.geometry?.dispose();
