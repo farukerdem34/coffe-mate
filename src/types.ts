@@ -22,6 +22,7 @@ export const USER_STATUSES = [
   "gym",
   "tennis",
   "gaming",
+  "metrobus",
 ] as const;
 
 export type UserStatus = (typeof USER_STATUSES)[number];

@@ -19,6 +19,7 @@ import { playVideo } from "./music.js";
     gym: { emoji: "🏋️", label: "GYM'de ağırlık çalışıyor", chip: "GYM" },
     tennis: { emoji: "🎾", label: "Tenis oynuyor", chip: "Tenis" },
     gaming: { emoji: "🎮", label: "Oyun oynuyor", chip: "Oyun" },
+    metrobus: { emoji: "🚌", label: "Metrobüste", chip: "Metrobüsteyim" },
   };
 
   // self-check: UI labels must cover every status the Worker and figures know

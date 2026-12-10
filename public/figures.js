@@ -13,6 +13,7 @@ export const USER_STATUSES = [
   "gym",
   "tennis",
   "gaming",
+  "metrobus",
 ];
 
 const REDUCED_MOTION = window.matchMedia(
@@ -525,6 +526,28 @@ function buildMiniMonitor() {
   return monitor;
 }
 
+function buildMetrobusStrap() {
+  const group = new THREE.Group();
+  const poleMat = mat(0xf4b41a, 0.35, 0.4);
+  const strapMat = mat(0x2a2d36, 0.85);
+  const handleMat = mat(0xf4b41a, 0.45, 0.15);
+
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.3, 12), poleMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.y = 0.42;
+  group.add(bar);
+
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.015), strapMat);
+  strap.position.set(0, 0.28, 0);
+  group.add(strap);
+
+  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 18), handleMat);
+  loop.position.set(0, 0.12, 0);
+  group.add(loop);
+
+  return group;
+}
+
 function buildFigure(kind) {
   const p = kind === "omer" ? OMER : SEVGI;
   const root = new THREE.Group();
@@ -984,6 +1007,12 @@ function buildFigure(kind) {
   root.add(monitor);
   props.monitor = monitor;
 
+  // Metrobus prop (overhead rail + hanging strap)
+  const handrail = buildMetrobusStrap();
+  handrail.position.set(0.32, 1.72, 0.22);
+  root.add(handrail);
+  props.handrail = handrail;
+
   for (const prop of Object.values(props)) {
     if (Array.isArray(prop)) {
       for (const item of prop) item.visible = false;
@@ -1120,6 +1149,15 @@ const ANIMATORS = {
     pose.leanX = 0.14 + Math.sin(t * 4.5) * 0.03;
     pose.headX = 0.18 + Math.sin(t * 4.5) * 0.03;
   },
+  metrobus(_fig, t, pose) {
+    pose.armLx = -0.35;
+    pose.armLz = -0.1;
+    pose.armRx = -2.35 + Math.sin(t * 2.1) * 0.04;
+    pose.armRz = 0.08;
+    pose.leanZ = Math.sin(t * 2.1) * 0.06;
+    pose.leanX = Math.sin(t * 5.2) * 0.03;
+    pose.headZ = Math.sin(t * 2.1 + 0.4) * 0.05;
+  },
 };
 
 // self-check: every status the Worker can send has an animator
@@ -1139,6 +1177,7 @@ const PROP_BY_STATUS = {
   gym: ["dumbbells"],
   tennis: ["racket", "tennisBall"],
   gaming: ["controller", "monitor"],
+  metrobus: ["handrail"],
 };
 
 function buildMiya() {
