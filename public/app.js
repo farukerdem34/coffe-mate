@@ -583,21 +583,29 @@ import { createRadialWheel } from "./wheel.js";
     }
 
     // Primary action button
+    const prevActionState = actionBtn.dataset.state;
+    let nextActionState = "idle";
     if (me && me.ready) {
       const myTime = formatTime(me.since);
-      actionBtn.dataset.state = "armed";
+      nextActionState = "armed";
       actionLabelEl.textContent = myTime
         ? `Bekliyorum (${myTime}) — İptal Et`
         : "Bekliyorum — İptal Et";
       actionSublabelEl.textContent = "Sessizce iptal etmek için dokun";
     } else if (partner && partner.ready) {
-      actionBtn.dataset.state = "match";
+      nextActionState = "match";
       actionLabelEl.textContent = "Eşleş ve Molaya Çık";
       actionSublabelEl.textContent = "İkinize de mola bildirimi gönderilir";
     } else {
-      actionBtn.dataset.state = "idle";
+      nextActionState = "idle";
       actionLabelEl.textContent = "Molaya Hazırım";
       actionSublabelEl.textContent = "Karşı tarafa bildirim gitmez";
+    }
+    actionBtn.dataset.state = nextActionState;
+    if (prevActionState && prevActionState !== nextActionState) {
+      actionBtn.classList.remove("is-transitioning");
+      void actionBtn.offsetWidth;
+      actionBtn.classList.add("is-transitioning");
     }
 
     // Footer last match info

@@ -1248,6 +1248,9 @@
 }
 
 .action-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   width: 100%;
   min-height: 60px;
   padding: var(--space-sm) var(--space-lg);
@@ -1264,15 +1267,43 @@
   background: var(--color-accent);
   color: var(--color-accent-ink);
   box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-light) 35%, transparent);
-  transition: background-color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+  transition:
+    background-color var(--dur-short) var(--ease-out),
+    box-shadow var(--dur-short) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+.action-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--color-light) 18%, transparent);
+  transform: translateX(-160%) skewX(-18deg);
+  opacity: 0;
+}
+
+.action-btn[data-state="idle"]:not(:disabled)::after {
+  animation: action-sheen 4.8s var(--ease-out) infinite;
+}
+
+.action-btn[data-state="match"]:not(:disabled)::after {
+  animation: action-sheen 2.8s var(--ease-out) infinite;
 }
 
 .action-copy {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-3xs);
   text-align: center;
+}
+
+.action-btn.is-transitioning .action-copy {
+  animation: action-copy-enter var(--dur-short) var(--ease-out) both;
 }
 
 .action-label {
@@ -1292,17 +1323,37 @@
 }
 
 .action-indicator {
+  position: relative;
+  z-index: 1;
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
   background: var(--color-accent-ink);
-  opacity: 0.45;
+  opacity: 0.6;
   flex-shrink: 0;
+}
+
+.action-indicator::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-ink);
+  opacity: 0;
+  transform: scale(1);
+  pointer-events: none;
+}
+
+.action-btn[data-state="idle"]:not(:disabled) .action-indicator::before {
+  animation: action-beacon 3.2s var(--ease-out) infinite;
 }
 
 @media (hover: hover) {
   .action-btn[data-state="idle"]:hover:not(:disabled) {
     background: var(--color-accent-hi);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--color-light) 42%, transparent),
+      0 0 0 4px color-mix(in oklab, var(--color-accent) 26%, transparent);
   }
 }
 
@@ -1316,9 +1367,16 @@
   animation: pulse-dot 1.8s var(--ease-in-out) infinite;
 }
 
+.action-btn[data-state="armed"]:not(:disabled) .action-indicator::before {
+  animation: action-beacon 2s var(--ease-out) infinite;
+}
+
 @media (hover: hover) {
   .action-btn[data-state="armed"]:hover:not(:disabled) {
     background: color-mix(in oklab, var(--color-accent-2) 88%, var(--color-light));
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--color-light) 42%, transparent),
+      0 0 0 4px color-mix(in oklab, var(--color-accent-2) 26%, transparent);
   }
 }
 
@@ -1331,9 +1389,16 @@
   opacity: 1;
 }
 
+.action-btn[data-state="match"]:not(:disabled) .action-indicator::before {
+  animation: action-beacon 1.5s var(--ease-out) infinite;
+}
+
 @media (hover: hover) {
   .action-btn[data-state="match"]:hover:not(:disabled) {
     background: color-mix(in oklab, var(--color-success) 88%, var(--color-light));
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--color-light) 42%, transparent),
+      0 0 0 4px color-mix(in oklab, var(--color-success) 26%, transparent);
   }
 }
 
@@ -2007,6 +2072,46 @@
   color: var(--color-muted);
 }
 
+@keyframes action-sheen {
+  0%, 62% {
+    transform: translateX(-160%) skewX(-18deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.7;
+  }
+  92% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(340%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes action-beacon {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  65%, 100% {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+@keyframes action-copy-enter {
+  0% {
+    opacity: 0.65;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes pulse-dot {
   0%, 100% {
     opacity: 1;
@@ -2035,6 +2140,9 @@ body.earthquake button {
 @media (prefers-reduced-motion: reduce) {
   body.earthquake button,
   .partner-card[data-state="ready"] .status-dot,
+  .action-btn::after,
+  .action-btn .action-indicator::before,
+  .action-btn.is-transitioning .action-copy,
   .action-btn[data-state="armed"] .action-indicator {
     animation: none;
   }
