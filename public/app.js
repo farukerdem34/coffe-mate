@@ -1,5 +1,5 @@
 import { createFigureScene, USER_STATUSES } from "./figures.js";
-import { playVideo } from "./music.js";
+import { playVideo, seekTo, togglePlayback } from "./music.js";
 
 (() => {
   "use strict";
@@ -71,6 +71,12 @@ import { playVideo } from "./music.js";
   const musicTrackPartnerEl = document.getElementById("music-track-partner");
   const ytPlayerWrapEl = document.getElementById("yt-player-wrap");
   const ytPlayerEl = document.getElementById("yt-player");
+  const mp3TitleEl = document.getElementById("mp3-title");
+  const mp3TimeEl = document.getElementById("mp3-time");
+  const mp3SeekEl = document.getElementById("mp3-seek");
+  const mp3ToggleEl = document.getElementById("mp3-toggle");
+  const mp3IconPlayEl = document.getElementById("mp3-icon-play");
+  const mp3IconPauseEl = document.getElementById("mp3-icon-pause");
 
   const actionBtn = document.getElementById("action-btn");
   const actionLabelEl = document.getElementById("action-label");
@@ -583,18 +589,68 @@ import { playVideo } from "./music.js";
     }
   });
 
+  let isSeekingMusic = false;
+  let lastTrackDuration = 0;
+
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds || 0));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${mins}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateMp3Buttons(isPlaying) {
+    if (mp3IconPlayEl) mp3IconPlayEl.hidden = isPlaying;
+    if (mp3IconPauseEl) mp3IconPauseEl.hidden = !isPlaying;
+  }
+
   async function playMusicFor(who) {
     const user = currentState && currentState[who];
     if (!user || !user.music) return;
     ytPlayerWrapEl.hidden = false;
+    if (mp3TitleEl) mp3TitleEl.textContent = "Müzik yükleniyor…";
     try {
-      await playVideo(ytPlayerEl, user.music, (isPlaying) => {
-        figures?.setDancing?.(isPlaying);
+      await playVideo(ytPlayerEl, user.music, {
+        onStateChange: (isPlaying) => {
+          figures?.setDancing?.(isPlaying);
+          updateMp3Buttons(isPlaying);
+        },
+        onProgress: ({ title, currentTime, duration }) => {
+          if (mp3TitleEl && title) {
+            mp3TitleEl.textContent = title;
+          }
+          lastTrackDuration = duration;
+          if (mp3TimeEl) {
+            mp3TimeEl.textContent = `${formatDuration(currentTime)} / ${formatDuration(duration)}`;
+          }
+          if (mp3SeekEl && !isSeekingMusic) {
+            mp3SeekEl.value =
+              duration > 0 ? String(Math.round((currentTime / duration) * 100)) : "0";
+          }
+        },
       });
     } catch {
       figures?.setDancing?.(false);
+      updateMp3Buttons(false);
       setErrorBanner("Müzik oynatılamadı. Bağlantını kontrol edip tekrar dene.");
     }
+  }
+
+  if (mp3ToggleEl) {
+    mp3ToggleEl.addEventListener("click", () => togglePlayback());
+  }
+
+  if (mp3SeekEl) {
+    mp3SeekEl.addEventListener("input", () => {
+      isSeekingMusic = true;
+    });
+    mp3SeekEl.addEventListener("change", () => {
+      isSeekingMusic = false;
+      if (lastTrackDuration > 0) {
+        const target = (Number(mp3SeekEl.value) / 100) * lastTrackDuration;
+        seekTo(target);
+      }
+    });
   }
 
   musicPlayMeEl.addEventListener("click", () => playMusicFor("me"));

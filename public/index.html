@@ -176,8 +176,40 @@
                 </svg>
               </button>
             </div>
-            <div id="yt-player-wrap" class="yt-player" hidden>
-              <div id="yt-player"></div>
+            <div id="yt-player-wrap" class="mp3-player" hidden>
+              <div class="mp3-art">
+                <div id="yt-player"></div>
+              </div>
+              <div class="mp3-body">
+                <div class="mp3-top">
+                  <span id="mp3-title" class="mp3-title">Müzik yükleniyor…</span>
+                  <span id="mp3-time" class="mp3-time">0:00 / 0:00</span>
+                </div>
+                <input
+                  id="mp3-seek"
+                  class="mp3-seek"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="0"
+                  aria-label="Müzik ilerleme çubuğu"
+                >
+              </div>
+              <button
+                id="mp3-toggle"
+                class="music-btn music-play mp3-toggle"
+                type="button"
+                title="Oynat / Duraklat"
+                aria-label="Oynat / Duraklat"
+              >
+                <svg id="mp3-icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+                  <polygon points="6 4 20 12 6 20 6 4"/>
+                </svg>
+                <svg id="mp3-icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="4" width="4" height="16"/>
+                  <rect x="14" y="4" width="4" height="16"/>
+                </svg>
+              </button>
             </div>
           </section>
         </aside>
