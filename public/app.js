@@ -59,7 +59,6 @@ import { playVideo } from "./music.js";
   const bubbleAE = document.getElementById("bubble-a");
   const bubbleBE = document.getElementById("bubble-b");
   const messageForm = document.getElementById("message-form");
-  const miyaBtn = document.getElementById("miya-btn");
   const messageInput = document.getElementById("message-input");
   const messageSubmit = document.getElementById("message-submit");
   const musicNameMeEl = document.getElementById("music-name-me");
@@ -538,16 +537,10 @@ import { playVideo } from "./music.js";
     if (!figures) return;
     const started = figures.summonMiya(() => {
       document.body.classList.remove("earthquake");
-      if (miyaBtn) miyaBtn.disabled = false;
     });
     if (started) {
       document.body.classList.add("earthquake");
-      if (miyaBtn) miyaBtn.disabled = true;
     }
-  }
-
-  if (miyaBtn) {
-    miyaBtn.addEventListener("click", callMiya);
   }
 
   messageForm.addEventListener("submit", async (event) => {

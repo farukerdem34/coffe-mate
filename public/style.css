@@ -502,7 +502,7 @@
   font-weight: 500;
 }
 
-/* Primary Break Action + Miya Trigger */
+/* Primary Break Action */
 .action-area {
   display: flex;
   flex-direction: column;
@@ -604,37 +604,6 @@
 }
 
 .action-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.miya-btn {
-  align-self: center;
-  min-height: 36px;
-  padding: 0 var(--space-md);
-  border: 1px solid color-mix(in oklab, var(--color-light) 10%, transparent);
-  border-radius: var(--radius-pill);
-  background: color-mix(in oklab, var(--color-light) 4%, transparent);
-  color: var(--color-ink-2);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
-}
-
-@media (hover: hover) {
-  .miya-btn:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--color-light) 9%, transparent);
-    color: var(--color-ink);
-  }
-}
-
-.miya-btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.miya-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
