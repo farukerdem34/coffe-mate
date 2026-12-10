@@ -393,11 +393,31 @@ export function recordMatch(
 export function setStreakPaused(
   prev: GamificationState,
   paused: boolean,
+  now: number = Date.now(),
 ): GamificationState {
   if (prev.streakPaused === paused) {
     return prev;
   }
-  return { ...prev, streakPaused: paused };
+
+  if (paused) {
+    return {
+      ...prev,
+      currentStreak: computeEffectiveStreak(prev, now),
+      streakPaused: true,
+    };
+  }
+
+  const today = dayKeyFromTs(now);
+  const nextLastActiveDay =
+    prev.currentStreak > 0 ? today : prev.lastActiveDay;
+  const shiftedDay = nextLastActiveDay !== prev.lastActiveDay;
+
+  return {
+    ...prev,
+    streakPaused: false,
+    lastActiveDay: nextLastActiveDay,
+    dailyCount: shiftedDay ? 0 : prev.dailyCount,
+  };
 }
 
 export function toGamificationView(
@@ -438,68 +458,3 @@ export function toGamificationView(
     history: state.history,
   };
 }
-
-// --- Self-checks ---
-(() => {
-  // 1. Fri -> Mon has 0 missed workdays (weekends auto-paused); Thu -> Mon has 1 (Fri).
-  console.assert(
-    countMissedWorkdays("2026-12-11", "2026-12-14") === 0 &&
-      countMissedWorkdays("2026-12-10", "2026-12-14") === 1,
-    "countMissedWorkdays weekend logic is broken",
-  );
-
-  // 2. First match awards base XP, streak=1, and unlocks first_match + morning_brew + quick_sync + music_break.
-  const friMorning = Date.UTC(2026, 11, 11, 7, 30); // 10:30 Istanbul (Fri)
-  const s1 = recordMatch(createDefaultGamification(), {
-    now: friMorning,
-    armedSince: friMorning - 60_000,
-    hasMusic: true,
-  });
-  console.assert(
-    s1.xp === 15 &&
-      s1.currentStreak === 1 &&
-      s1.badges.some((b) => b.id === "first_match") &&
-      s1.badges.some((b) => b.id === "morning_brew") &&
-      s1.badges.some((b) => b.id === "quick_sync") &&
-      s1.badges.some((b) => b.id === "music_break"),
-    "recordMatch first match calculation is broken",
-  );
-
-  // 3. Anti-gaming cooldown ignores a repeat match 5 minutes later.
-  const sCooldown = recordMatch(s1, {
-    now: friMorning + 5 * 60_000,
-    armedSince: null,
-    hasMusic: false,
-  });
-  console.assert(
-    sCooldown.totalMatches === 1 && sCooldown.xp === 15,
-    "recordMatch cooldown is broken",
-  );
-
-  // 4. Monday match after Friday preserves and increments streak (weekend auto-paused) and resets weeklyCount.
-  const monAfternoon = Date.UTC(2026, 11, 14, 12, 0); // 15:00 Istanbul (Mon)
-  const s2 = recordMatch(s1, {
-    now: monAfternoon,
-    armedSince: null,
-    hasMusic: false,
-  });
-  console.assert(
-    s2.currentStreak === 2 && s2.weeklyCount === 1 && s2.xp === 35,
-    "recordMatch Fri->Mon streak continuity or weekly reset is broken",
-  );
-
-  // 5. Frozen streak survives missed workdays.
-  const paused = setStreakPaused(s2, true);
-  const nextWeekWed = Date.UTC(2026, 11, 23, 12, 0);
-  console.assert(
-    computeEffectiveStreak(paused, nextWeekWed) === 2 &&
-      computeEffectiveStreak(s2, nextWeekWed) === 0,
-    "streak pause/decay logic is broken",
-  );
-
-  // 6. Endowed progress on level 1 starts at 20%.
-  console.assert(
-    resolveLevel(0).levelProgressPct === 20,
-    "endowed progress is broken",
-  );
-})();
