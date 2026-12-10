@@ -83,7 +83,7 @@
 
       <div id="match-banner" class="banner banner-match" role="status" aria-live="polite" hidden>
         <span class="banner-dot" aria-hidden="true"></span>
-        <span>Mola vakti! Bildirim gönderildi.</span>
+        <span id="match-banner-text">Mola vakti! Bildirim gönderildi.</span>
       </div>
 
       <div id="error-banner" class="banner banner-error" role="alert" hidden></div>
@@ -212,12 +212,129 @@
               </button>
             </div>
           </section>
+
+          <section id="gamify-card" class="gamify-card" aria-label="Ortak mola ritmi">
+            <div class="gamify-head">
+              <button
+                id="gamify-open-btn"
+                class="gamify-level-btn"
+                type="button"
+                aria-haspopup="dialog"
+                aria-controls="gamify-modal"
+              >
+                <span id="gamify-level-badge" class="gamify-level-badge">Lv 1</span>
+                <span id="gamify-level-title" class="gamify-level-title">İlk Yudum</span>
+              </button>
+              <span id="gamify-streak-pill" class="gamify-streak-pill" data-state="idle">
+                <span id="gamify-streak-text">🔥 0 gün</span>
+              </span>
+            </div>
+
+            <div class="gamify-progress-wrap">
+              <div class="gamify-progress-track" role="progressbar" id="gamify-progress-bar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" aria-label="Seviye ilerlemesi">
+                <div id="gamify-progress-fill" class="gamify-progress-fill" style="width: 20%"></div>
+              </div>
+              <span id="gamify-xp-text" class="gamify-xp-text">0 / 30 XP</span>
+            </div>
+
+            <div class="gamify-weekly-row">
+              <div class="gamify-weekly-info">
+                <div id="gamify-weekly-dots" class="gamify-weekly-dots" aria-hidden="true"></div>
+                <span id="gamify-weekly-label" class="gamify-weekly-label">0/5 bu hafta</span>
+              </div>
+              <button
+                id="gamify-freeze-btn"
+                class="gamify-mini-btn"
+                type="button"
+                aria-pressed="false"
+                title="Seriyi cezasız duraklat veya devam ettir"
+              >
+                ❄️ Duraklat
+              </button>
+            </div>
+
+            <button
+              id="gamify-badges-btn"
+              class="gamify-details-btn"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="gamify-modal"
+            >
+              <span id="gamify-badges-summary">Rozetler &amp; Geçmiş · 0/8</span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </section>
         </aside>
       </div>
 
       <footer class="footer">
         <p id="last-match" class="last-match">Henüz ortak mola yok</p>
       </footer>
+
+      <div
+        id="gamify-modal"
+        class="gamify-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gamify-modal-title"
+        hidden
+      >
+        <div id="gamify-modal-backdrop" class="gamify-modal-backdrop"></div>
+        <div class="gamify-modal-panel">
+          <div class="gamify-modal-head">
+            <div>
+              <h2 id="gamify-modal-title" class="gamify-modal-title">Ortak Mola Ritmi</h2>
+              <p id="gm-level-subtitle" class="gamify-modal-sub">Lv 1 · İlk Yudum</p>
+            </div>
+            <button
+              id="gamify-modal-close"
+              class="icon-btn"
+              type="button"
+              title="Kapat"
+              aria-label="Kapat"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="gm-stats-grid">
+            <div class="gm-stat">
+              <span id="gm-total" class="gm-stat-val">0</span>
+              <span class="gm-stat-label">Toplam Mola</span>
+            </div>
+            <div class="gm-stat">
+              <span id="gm-streak" class="gm-stat-val">0</span>
+              <span class="gm-stat-label">Aktif Seri</span>
+            </div>
+            <div class="gm-stat">
+              <span id="gm-best" class="gm-stat-val">0</span>
+              <span class="gm-stat-label">En İyi Seri</span>
+            </div>
+          </div>
+
+          <div class="gm-freeze-box">
+            <p class="gm-freeze-note">
+              Hafta sonları seri otomatik duraklar. Yoğun veya izinli günlerde cezasız duraklatabilirsin.
+            </p>
+            <button id="gm-freeze-btn" class="gamify-mini-btn" type="button" aria-pressed="false">
+              ❄️ Seriyi Duraklat
+            </button>
+          </div>
+
+          <section class="gm-section" aria-labelledby="gm-badges-heading">
+            <h3 id="gm-badges-heading" class="gm-section-title">Ortak Rozetler</h3>
+            <div id="gm-badges-grid" class="gm-badges-grid"></div>
+          </section>
+
+          <section class="gm-section" aria-labelledby="gm-history-heading">
+            <h3 id="gm-history-heading" class="gm-section-title">Son Ortak Molalar</h3>
+            <ul id="gm-history-list" class="gm-history-list"></ul>
+          </section>
+        </div>
+      </div>
     </main>
   </div>
 </body>
