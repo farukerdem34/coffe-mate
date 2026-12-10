@@ -37,9 +37,75 @@ export interface UserState {
   music: string;
 }
 
+export type BadgeId =
+  | "first_match"
+  | "quick_sync"
+  | "morning_brew"
+  | "night_owl"
+  | "music_break"
+  | "streak_5"
+  | "weekly_goal"
+  | "ten_breaks";
+
+export interface UnlockedBadge {
+  id: BadgeId;
+  unlockedAt: number;
+}
+
+export interface MatchHistoryEntry {
+  at: number;
+  xpAwarded: number;
+  quickSync: boolean;
+  withMusic: boolean;
+}
+
+export interface GamificationState {
+  xp: number;
+  totalMatches: number;
+  currentStreak: number;
+  bestStreak: number;
+  /** YYYY-MM-DD in Europe/Istanbul of the last counted match. */
+  lastActiveDay: string | null;
+  /** Number of counted matches on lastActiveDay (enforces daily cap). */
+  dailyCount: number;
+  /** Timestamp of last counted match (enforces anti-spam cooldown). */
+  lastCountedMatchAt: number | null;
+  /** Manual freeze/pause flag so users can disengage without penalty. */
+  streakPaused: boolean;
+  /** ISO week key (YYYY-Www, Monday start) for the weekly shared goal. */
+  weekKey: string | null;
+  weeklyCount: number;
+  badges: UnlockedBadge[];
+  history: MatchHistoryEntry[];
+}
+
+export interface GamificationBadgeView {
+  id: BadgeId;
+  unlockedAt: number | null;
+}
+
+export interface GamificationView {
+  xp: number;
+  level: number;
+  levelTitle: string;
+  nextLevelXp: number | null;
+  /** 0..100 progress percentage (uses endowed 20% floor on level 1). */
+  levelProgressPct: number;
+  totalMatches: number;
+  currentStreak: number;
+  bestStreak: number;
+  streakPaused: boolean;
+  isWeekend: boolean;
+  weeklyCount: number;
+  weeklyGoal: number;
+  badges: GamificationBadgeView[];
+  history: MatchHistoryEntry[];
+}
+
 export interface BreakState {
   users: Record<UserId, UserState>;
   lastMatchAt: number | null;
+  gamification: GamificationState;
 }
 
 /** Accepted shape for partial user updates (status picker, speech bubble, music). */
@@ -61,6 +127,7 @@ export interface StatusResponse {
   me: ApiUserView;
   partner: ApiUserView;
   lastMatchAt: number | null;
+  gamification: GamificationView;
 }
 
 export type ToggleAction = "armed" | "cancelled" | "matched";

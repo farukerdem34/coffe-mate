@@ -1,3 +1,10 @@
+import {
+  createDefaultGamification,
+  normalizeGamification,
+  recordMatch,
+  setStreakPaused,
+  toGamificationView,
+} from "./gamification";
 import { USER_STATUSES } from "./types";
 import type {
   BreakState,
@@ -71,6 +78,7 @@ export function createDefaultState(): BreakState {
       },
     },
     lastMatchAt: null,
+    gamification: createDefaultGamification(),
   };
 }
 
@@ -155,6 +163,7 @@ function parseBreakState(raw: string | null): BreakState {
         },
       },
       lastMatchAt: candidate.lastMatchAt as number | null,
+      gamification: normalizeGamification(candidate.gamification),
     };
   } catch (error) {
     console.warn(
@@ -188,9 +197,16 @@ export async function toggleUserBreak(
     state.users[userId] = { ...me, ready: false, since: null };
     action = "cancelled";
   } else if (partner.ready) {
+    const armedSince = partner.since;
+    const hasMusic = Boolean(me.music || partner.music);
     state.users.userA = { ...state.users.userA, ready: false, since: null };
     state.users.userB = { ...state.users.userB, ready: false, since: null };
     state.lastMatchAt = now;
+    state.gamification = recordMatch(state.gamification, {
+      now,
+      armedSince,
+      hasMusic,
+    });
     action = "matched";
   } else {
     state.users[userId] = { ...me, ready: true, since: now };
@@ -209,6 +225,16 @@ export async function updateUser(
 ): Promise<BreakState> {
   const state = await getBreakState(env);
   state.users[userId] = { ...state.users[userId], ...extras };
+  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
+  return state;
+}
+
+export async function updateStreakPaused(
+  env: Env,
+  paused: boolean,
+): Promise<BreakState> {
+  const state = await getBreakState(env);
+  state.gamification = setStreakPaused(state.gamification, paused);
   await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
   return state;
 }
@@ -249,6 +275,7 @@ export function toStatusResponse(
       music: state.users[partnerId].music,
     },
     lastMatchAt: state.lastMatchAt,
+    gamification: toGamificationView(state.gamification),
   };
 }
 
