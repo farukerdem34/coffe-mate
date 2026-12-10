@@ -1,4 +1,4 @@
-import { createFigureScene, USER_STATUSES } from "./figures.js";
+import { createFigureScene, SEASONS, USER_STATUSES, WEATHERS } from "./figures.js";
 import { playVideo, seekTo, togglePlayback } from "./music.js";
 
 (() => {
@@ -27,6 +27,32 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   for (const status of USER_STATUSES) {
     if (!STATUS_META[status]) {
       console.error(`app: missing label for status ${status}`);
+    }
+  }
+
+  const SEASON_META = {
+    spring: { emoji: "🌸", label: "İlkbahar" },
+    summer: { emoji: "🌻", label: "Yaz" },
+    autumn: { emoji: "🍂", label: "Sonbahar" },
+    winter: { emoji: "❄️", label: "Kış" },
+  };
+
+  const WEATHER_META = {
+    sunny: { emoji: "☀️", label: "Güneşli" },
+    rainy: { emoji: "🌧️", label: "Yağmurlu" },
+    snowy: { emoji: "🌨️", label: "Karlı" },
+    windy: { emoji: "💨", label: "Rüzgarlı" },
+    stormy: { emoji: "⛈️", label: "Fırtınalı" },
+  };
+
+  for (const season of SEASONS) {
+    if (!SEASON_META[season]) {
+      console.error(`app: missing label for season ${season}`);
+    }
+  }
+  for (const weather of WEATHERS) {
+    if (!WEATHER_META[weather]) {
+      console.error(`app: missing label for weather ${weather}`);
     }
   }
 
@@ -112,6 +138,9 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const partnerPillTextEl = document.getElementById("partner-pill-text");
   const partnerStatusEl = document.getElementById("partner-status");
   const statusPickerEl = document.getElementById("status-picker");
+  const figureStageEl = document.getElementById("figure-stage");
+  const seasonPickerEl = document.getElementById("season-picker");
+  const weatherPickerEl = document.getElementById("weather-picker");
   const figureCanvasEl = document.getElementById("figure-canvas");
   const figureTagAEl = document.getElementById("figure-tag-a");
   const figureTagBEl = document.getElementById("figure-tag-b");
@@ -171,6 +200,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   let isFetchingStatus = false;
   let isToggling = false;
   let isSettingStatus = false;
+  let isSettingAtmosphere = false;
   let isTogglingFreeze = false;
   let figures = null;
   let figuresInitialized = false;
@@ -572,6 +602,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }
 
     renderGamification(state.gamification);
+    renderAtmosphere(state.atmosphere);
   }
 
   async function apiRequest(path, method, body) {
@@ -753,6 +784,97 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
         "aria-pressed",
         String(btn.dataset.status === activeStatus),
       );
+    }
+  }
+
+  function buildAtmospherePickers() {
+    if (seasonPickerEl) {
+      for (const id of SEASONS) {
+        const meta = SEASON_META[id];
+        if (!meta) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "atmo-chip";
+        btn.dataset.season = id;
+        btn.setAttribute("aria-pressed", "false");
+        btn.textContent = `${meta.emoji} ${meta.label}`;
+        btn.addEventListener("click", () => handleAtmosphereChange({ season: id }));
+        seasonPickerEl.appendChild(btn);
+      }
+    }
+    if (weatherPickerEl) {
+      for (const id of WEATHERS) {
+        const meta = WEATHER_META[id];
+        if (!meta) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "atmo-chip";
+        btn.dataset.weather = id;
+        btn.setAttribute("aria-pressed", "false");
+        btn.textContent = `${meta.emoji} ${meta.label}`;
+        btn.addEventListener("click", () => handleAtmosphereChange({ weather: id }));
+        weatherPickerEl.appendChild(btn);
+      }
+    }
+  }
+
+  function renderAtmosphere(atmosphere) {
+    if (!atmosphere) return;
+    const { season, weather } = atmosphere;
+    if (figureStageEl) {
+      if (season) figureStageEl.dataset.season = season;
+      if (weather) figureStageEl.dataset.weather = weather;
+    }
+    if (figures?.setAtmosphere) {
+      figures.setAtmosphere(season, weather);
+    }
+    if (seasonPickerEl) {
+      for (const btn of seasonPickerEl.querySelectorAll(".atmo-chip")) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.season === season));
+      }
+    }
+    if (weatherPickerEl) {
+      for (const btn of weatherPickerEl.querySelectorAll(".atmo-chip")) {
+        btn.setAttribute("aria-pressed", String(btn.dataset.weather === weather));
+      }
+    }
+  }
+
+  async function handleAtmosphereChange(patch) {
+    if (isSettingAtmosphere) return;
+    const prev = currentState?.atmosphere;
+    if (
+      prev &&
+      (patch.season === undefined || patch.season === prev.season) &&
+      (patch.weather === undefined || patch.weather === prev.weather)
+    ) {
+      return;
+    }
+
+    // Optimistic preview so the 3D sky & particles respond immediately
+    const optimistic = {
+      season: patch.season ?? prev?.season ?? "spring",
+      weather: patch.weather ?? prev?.weather ?? "sunny",
+    };
+    renderAtmosphere(optimistic);
+
+    isSettingAtmosphere = true;
+    setErrorBanner("");
+    try {
+      const data = await apiRequest("/api/atmosphere", "POST", patch);
+      syncDotEl.dataset.status = "online";
+      applyState(data);
+    } catch (err) {
+      if (prev) renderAtmosphere(prev);
+      if (err && err.status === 401) {
+        clearToken();
+        showLockView("Yetkisiz Erişim — Oturum doğrulanamadı.");
+        return;
+      }
+      syncDotEl.dataset.status = "offline";
+      setErrorBanner("Hava durumu güncellenemedi. Lütfen tekrar dene.");
+    } finally {
+      isSettingAtmosphere = false;
     }
   }
 
@@ -1144,6 +1266,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     bootstrapTokenFromUrl();
     registerServiceWorker();
     buildStatusPicker();
+    buildAtmospherePickers();
 
     if (!getStoredToken()) {
       showLockView("");

@@ -90,11 +90,17 @@
 
       <div class="workspace">
         <section class="stage" aria-label="Mola durumu">
-          <section class="figure-stage" aria-label="Sen ve mola arkadaşın">
+          <section id="figure-stage" class="figure-stage" aria-label="Sen ve mola arkadaşın">
             <canvas id="figure-canvas"></canvas>
             <span id="figure-tag-a" class="figure-tag figure-tag-a"></span>
             <span id="figure-tag-b" class="figure-tag figure-tag-b"></span>
           </section>
+
+          <div class="atmosphere-bar" aria-label="Mevsim ve hava durumu">
+            <div id="season-picker" class="atmo-group" role="group" aria-label="Mevsim"></div>
+            <span class="atmo-divider" aria-hidden="true"></span>
+            <div id="weather-picker" class="atmo-group" role="group" aria-label="Hava durumu"></div>
+          </div>
 
           <article id="partner-card" class="partner-card" data-state="idle">
             <div class="partner-header">
