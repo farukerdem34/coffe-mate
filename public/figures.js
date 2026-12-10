@@ -2912,19 +2912,25 @@ export function createFigureScene(canvas) {
 
     // Speech bubble pop-in & billboarding (anchored at tail tip above the hat)
     const bubble = figure.bubble;
-    bubble.open = THREE.MathUtils.damp(bubble.open, bubble.targetOpen, 11, delta);
+    bubble.open = REDUCED_MOTION
+      ? bubble.targetOpen
+      : THREE.MathUtils.damp(bubble.open, bubble.targetOpen, 11, delta);
     if (bubble.open < 0.01 && bubble.targetOpen === 0) {
       bubble.mesh.visible = false;
     } else {
       bubble.mesh.visible = true;
-      const overshoot = 1 + Math.sin(bubble.open * Math.PI) * 0.06;
+      const overshoot = 1 + Math.sin(bubble.open * Math.PI) * 0.09;
       const s = Math.max(0.001, bubble.open * overshoot) * (onMetrobus ? 1.06 : 1);
       bubble.mesh.scale.setScalar(s);
       const opacity = THREE.MathUtils.clamp(bubble.open * 1.25, 0, 1);
       bubble.shellMat.opacity = opacity;
       bubble.textMat.opacity = opacity;
+      const popLift = -(1 - bubble.open) * 0.14;
       bubble.mesh.position.y =
-        bubble.baseY + figure.lean.position.y + Math.sin(t * 2.1 + figure.blinkSeed) * 0.025;
+        bubble.baseY +
+        figure.lean.position.y +
+        popLift +
+        Math.sin(t * 2.1 + figure.blinkSeed) * 0.025;
       bubble.mesh.quaternion
         .copy(figure.root.quaternion)
         .invert()
@@ -3027,6 +3033,7 @@ export function createFigureScene(canvas) {
       }
       drawSpeechBubble(figure.bubble, clean);
       figure.bubble.mesh.visible = true;
+      figure.bubble.open = REDUCED_MOTION ? 1 : 0;
       figure.bubble.targetOpen = 1;
     },
     setMyUser(userId) {
