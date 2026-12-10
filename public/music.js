@@ -1,5 +1,7 @@
 // Lazy YouTube IFrame API loader + single shared compact player.
 let player = null;
+let playerReady = false;
+let pendingVideoId = null;
 let apiPromise = null;
 let stateChangeHandler = null;
 let progressHandler = null;
@@ -65,6 +67,8 @@ export async function playVideo(div, videoId, callbacks) {
 
   await loadApi();
   if (!player) {
+    playerReady = false;
+    pendingVideoId = null;
     player = new window.YT.Player(div, {
       videoId,
       playerVars: {
@@ -76,6 +80,12 @@ export async function playVideo(div, videoId, callbacks) {
       },
       events: {
         onReady: () => {
+          playerReady = true;
+          if (pendingVideoId && pendingVideoId !== videoId) {
+            const nextId = pendingVideoId;
+            pendingVideoId = null;
+            player.loadVideoById(nextId);
+          }
           progressHandler?.(readSnapshot());
         },
         onStateChange: (event) => {
@@ -94,6 +104,8 @@ export async function playVideo(div, videoId, callbacks) {
         },
       },
     });
+  } else if (!playerReady) {
+    pendingVideoId = videoId;
   } else {
     player.loadVideoById(videoId);
     progressHandler?.(readSnapshot());
