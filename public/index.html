@@ -96,10 +96,46 @@
             <span id="figure-tag-b" class="figure-tag figure-tag-b"></span>
           </section>
 
-          <div class="atmosphere-bar" aria-label="Mevsim ve hava durumu">
-            <div id="season-picker" class="atmo-group" role="group" aria-label="Mevsim"></div>
-            <span class="atmo-divider" aria-hidden="true"></span>
-            <div id="weather-picker" class="atmo-group" role="group" aria-label="Hava durumu"></div>
+          <div class="wheel-dock" role="group" aria-label="Hızlı seçim çarkı">
+            <button
+              id="wheel-trigger-status"
+              class="wheel-trigger"
+              type="button"
+              data-wheel-category="status"
+              aria-haspopup="menu"
+            >
+              <span class="wt-emoji" id="wt-status-emoji" aria-hidden="true">💻</span>
+              <span class="wt-copy">
+                <span class="wt-kicker">Durum</span>
+                <span class="wt-value" id="wt-status-label">Çalışıyorum</span>
+              </span>
+            </button>
+            <button
+              id="wheel-trigger-season"
+              class="wheel-trigger"
+              type="button"
+              data-wheel-category="season"
+              aria-haspopup="menu"
+            >
+              <span class="wt-emoji" id="wt-season-emoji" aria-hidden="true">🌸</span>
+              <span class="wt-copy">
+                <span class="wt-kicker">Mevsim</span>
+                <span class="wt-value" id="wt-season-label">İlkbahar</span>
+              </span>
+            </button>
+            <button
+              id="wheel-trigger-weather"
+              class="wheel-trigger"
+              type="button"
+              data-wheel-category="weather"
+              aria-haspopup="menu"
+            >
+              <span class="wt-emoji" id="wt-weather-emoji" aria-hidden="true">☀️</span>
+              <span class="wt-copy">
+                <span class="wt-kicker">Hava</span>
+                <span class="wt-value" id="wt-weather-label">Güneşli</span>
+              </span>
+            </button>
           </div>
 
           <article id="partner-card" class="partner-card" data-state="idle">
@@ -131,15 +167,6 @@
         </section>
 
         <aside class="workspace-rail" aria-label="Durum ve müzik kontrolleri">
-          <section class="rail-section" aria-label="Şu anki durumun">
-            <div
-              id="status-picker"
-              class="status-picker"
-              role="group"
-              aria-label="Şu an ne yapıyorsun?"
-            ></div>
-          </section>
-
           <section class="rail-section" aria-label="Konuşma balonu">
             <form id="message-form" class="message-form" autocomplete="off">
               <label class="sr-only" for="message-input">Durum mesajın</label>
@@ -274,6 +301,42 @@
       <footer class="footer">
         <p id="last-match" class="last-match">Henüz ortak mola yok</p>
       </footer>
+
+      <div
+        id="radial-wheel-overlay"
+        class="rw-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Seçim çarkı"
+        data-open="false"
+        data-category="status"
+        hidden
+      >
+        <div class="rw-shell">
+          <div id="rw-tabs" class="rw-tabs" role="tablist" aria-label="Kategori"></div>
+
+          <div id="rw-wheel" class="rw-wheel">
+            <svg
+              id="rw-svg"
+              class="rw-svg"
+              viewBox="-190 -190 380 380"
+              aria-hidden="false"
+            ></svg>
+            <div class="rw-hub">
+              <span id="rw-hub-emoji" class="rw-hub-emoji" aria-hidden="true">💻</span>
+              <span id="rw-hub-title" class="rw-hub-title">Çalışıyorum</span>
+              <span id="rw-hub-sub" class="rw-hub-sub">Durum</span>
+            </div>
+          </div>
+
+          <div class="rw-footer">
+            <span class="rw-hint">Tab / 1-2-3 · Sürükle veya tıkla</span>
+            <button id="rw-close" class="rw-close-btn" type="button" aria-label="Kapat">
+              Kapat (Esc)
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div
         id="gamify-modal"

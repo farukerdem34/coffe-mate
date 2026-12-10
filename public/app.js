@@ -1,5 +1,6 @@
 import { createFigureScene, SEASONS, USER_STATUSES, WEATHERS } from "./figures.js";
 import { playVideo, seekTo, togglePlayback } from "./music.js";
+import { createRadialWheel } from "./wheel.js";
 
 (() => {
   "use strict";
@@ -137,10 +138,15 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const partnerNameEl = document.getElementById("partner-name");
   const partnerPillTextEl = document.getElementById("partner-pill-text");
   const partnerStatusEl = document.getElementById("partner-status");
-  const statusPickerEl = document.getElementById("status-picker");
   const figureStageEl = document.getElementById("figure-stage");
-  const seasonPickerEl = document.getElementById("season-picker");
-  const weatherPickerEl = document.getElementById("weather-picker");
+  const radialWheelOverlayEl = document.getElementById("radial-wheel-overlay");
+  const wheelTriggers = document.querySelectorAll(".wheel-trigger");
+  const wtStatusEmojiEl = document.getElementById("wt-status-emoji");
+  const wtStatusLabelEl = document.getElementById("wt-status-label");
+  const wtSeasonEmojiEl = document.getElementById("wt-season-emoji");
+  const wtSeasonLabelEl = document.getElementById("wt-season-label");
+  const wtWeatherEmojiEl = document.getElementById("wt-weather-emoji");
+  const wtWeatherLabelEl = document.getElementById("wt-weather-label");
   const figureCanvasEl = document.getElementById("figure-canvas");
   const figureTagAEl = document.getElementById("figure-tag-a");
   const figureTagBEl = document.getElementById("figure-tag-b");
@@ -204,6 +210,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   let isTogglingFreeze = false;
   let figures = null;
   let figuresInitialized = false;
+  let radialWheel = null;
 
   // WebSocket live sync (push channel; polling is the fallback while down)
   let ws = null;
@@ -299,6 +306,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     stopPolling();
     closeWebSocket();
     closeGamifyModal();
+    radialWheel?.close();
     currentState = null;
     mainView.hidden = true;
     lockView.hidden = false;
@@ -515,7 +523,8 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     currentState = state;
     const { me, partner, lastMatchAt } = state;
 
-    updateStatusPicker(me && me.status ? me.status : "working");
+    const myStatus = me && me.status ? me.status : "working";
+    updateStatusTrigger(myStatus);
     meNameEl.textContent = me && me.name ? me.name : "Ben";
     partnerNameEl.textContent = partner && partner.name ? partner.name : "Partner";
 
@@ -765,56 +774,78 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }
   }
 
-  function buildStatusPicker() {
-    for (const [id, meta] of Object.entries(STATUS_META)) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "status-chip";
-      btn.dataset.status = id;
-      btn.setAttribute("aria-pressed", "false");
-      btn.textContent = `${meta.emoji} ${meta.chip}`;
-      btn.addEventListener("click", () => handleStatusChange(id));
-      statusPickerEl.appendChild(btn);
-    }
+  function updateStatusTrigger(activeStatus) {
+    const meta = STATUS_META[activeStatus] || STATUS_META.working;
+    if (wtStatusEmojiEl) wtStatusEmojiEl.textContent = meta.emoji;
+    if (wtStatusLabelEl) wtStatusLabelEl.textContent = meta.chip;
+    radialWheel?.updateValues({ status: activeStatus });
   }
 
-  function updateStatusPicker(activeStatus) {
-    for (const btn of statusPickerEl.querySelectorAll(".status-chip")) {
-      btn.setAttribute(
-        "aria-pressed",
-        String(btn.dataset.status === activeStatus),
-      );
-    }
-  }
+  function initRadialWheel() {
+    if (!radialWheelOverlayEl) return;
 
-  function buildAtmospherePickers() {
-    if (seasonPickerEl) {
-      for (const id of SEASONS) {
-        const meta = SEASON_META[id];
-        if (!meta) continue;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "atmo-chip";
-        btn.dataset.season = id;
-        btn.setAttribute("aria-pressed", "false");
-        btn.textContent = `${meta.emoji} ${meta.label}`;
-        btn.addEventListener("click", () => handleAtmosphereChange({ season: id }));
-        seasonPickerEl.appendChild(btn);
-      }
-    }
-    if (weatherPickerEl) {
-      for (const id of WEATHERS) {
-        const meta = WEATHER_META[id];
-        if (!meta) continue;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "atmo-chip";
-        btn.dataset.weather = id;
-        btn.setAttribute("aria-pressed", "false");
-        btn.textContent = `${meta.emoji} ${meta.label}`;
-        btn.addEventListener("click", () => handleAtmosphereChange({ weather: id }));
-        weatherPickerEl.appendChild(btn);
-      }
+    radialWheel = createRadialWheel({
+      overlayEl: radialWheelOverlayEl,
+      categories: {
+        status: {
+          label: "Durum",
+          icon: "🎭",
+          items: USER_STATUSES.map((id) => ({
+            id,
+            emoji: STATUS_META[id].emoji,
+            label: STATUS_META[id].chip,
+          })),
+        },
+        season: {
+          label: "Mevsim",
+          icon: "🌿",
+          items: SEASONS.map((id) => ({
+            id,
+            emoji: SEASON_META[id].emoji,
+            label: SEASON_META[id].label,
+          })),
+        },
+        weather: {
+          label: "Hava",
+          icon: "🌤️",
+          items: WEATHERS.map((id) => ({
+            id,
+            emoji: WEATHER_META[id].emoji,
+            label: WEATHER_META[id].label,
+          })),
+        },
+      },
+      onSelect(category, value) {
+        if (category === "status") {
+          handleStatusChange(value);
+        } else if (category === "season") {
+          handleAtmosphereChange({ season: value });
+        } else if (category === "weather") {
+          handleAtmosphereChange({ weather: value });
+        }
+      },
+    });
+
+    const getCurrentWheelValues = () => ({
+      status: currentState?.me?.status || "working",
+      season: currentState?.atmosphere?.season || "spring",
+      weather: currentState?.atmosphere?.weather || "sunny",
+    });
+
+    for (const btn of wheelTriggers) {
+      const cat = btn.dataset.wheelCategory;
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        e.preventDefault();
+        radialWheel.open(cat, getCurrentWheelValues(), { hold: true });
+      });
+      // Keyboard accessibility (Enter / Space)
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          radialWheel.open(cat, getCurrentWheelValues(), { hold: false });
+        }
+      });
     }
   }
 
@@ -828,16 +859,17 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     if (figures?.setAtmosphere) {
       figures.setAtmosphere(season, weather);
     }
-    if (seasonPickerEl) {
-      for (const btn of seasonPickerEl.querySelectorAll(".atmo-chip")) {
-        btn.setAttribute("aria-pressed", String(btn.dataset.season === season));
-      }
+    const seasonMeta = SEASON_META[season];
+    if (seasonMeta) {
+      if (wtSeasonEmojiEl) wtSeasonEmojiEl.textContent = seasonMeta.emoji;
+      if (wtSeasonLabelEl) wtSeasonLabelEl.textContent = seasonMeta.label;
     }
-    if (weatherPickerEl) {
-      for (const btn of weatherPickerEl.querySelectorAll(".atmo-chip")) {
-        btn.setAttribute("aria-pressed", String(btn.dataset.weather === weather));
-      }
+    const weatherMeta = WEATHER_META[weather];
+    if (weatherMeta) {
+      if (wtWeatherEmojiEl) wtWeatherEmojiEl.textContent = weatherMeta.emoji;
+      if (wtWeatherLabelEl) wtWeatherLabelEl.textContent = weatherMeta.label;
     }
+    radialWheel?.updateValues({ season, weather });
   }
 
   async function handleAtmosphereChange(patch) {
@@ -1192,6 +1224,31 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       closeGamifyModal();
+      return;
+    }
+
+    // Classic GTA 5 Tab key toggles the radial wheel when not typing in an input
+    if (
+      event.key === "Tab" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !mainView.hidden &&
+      gamifyModal?.hidden &&
+      radialWheel
+    ) {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      event.preventDefault();
+      if (radialWheel.isOpen()) {
+        radialWheel.close();
+      } else {
+        radialWheel.open(radialWheel.getCategory(), {
+          status: currentState?.me?.status || "working",
+          season: currentState?.atmosphere?.season || "spring",
+          weather: currentState?.atmosphere?.weather || "sunny",
+        });
+      }
     }
   });
 
@@ -1265,8 +1322,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   async function init() {
     bootstrapTokenFromUrl();
     registerServiceWorker();
-    buildStatusPicker();
-    buildAtmospherePickers();
+    initRadialWheel();
 
     if (!getStoredToken()) {
       showLockView("");
