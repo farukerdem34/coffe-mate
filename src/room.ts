@@ -1,6 +1,7 @@
 import { authenticateRequest, authenticateToken } from "./auth.ts";
 import { sendBreakMatchNotification } from "./notify.ts";
 import {
+  applyAtmosphereUpdate,
   applyStreakPaused,
   applyToggleUserBreak,
   applyUserUpdate,
@@ -12,15 +13,18 @@ import {
   STATE_KEY,
   toStatusResponse,
 } from "./state.ts";
-import { USER_STATUSES } from "./types.ts";
+import { SEASONS, USER_STATUSES, WEATHERS } from "./types.ts";
 import type {
+  AtmosphereUpdate,
   BreakState,
   Env,
+  Season,
   StatusResponse,
   ToggleAction,
   ToggleResponse,
   UserExtras,
   UserId,
+  Weather,
 } from "./types.ts";
 
 const AUTH_TIMEOUT_MS = 10_000;
@@ -301,6 +305,26 @@ export class BreakRoom {
       return jsonResponse(toStatusResponse(state, userId, this.env));
     }
 
+    if (pathname === "/api/atmosphere") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "Method Not Allowed" }, 405, {
+          Allow: "POST",
+        });
+      }
+
+      const update = await this.parseAtmosphereUpdate(request);
+      if (update instanceof Response) {
+        return update;
+      }
+
+      const current = await this.getState();
+      const state = await this.commitState(
+        applyAtmosphereUpdate(current, update),
+      );
+      this.broadcast(state, null, userId);
+      return jsonResponse(toStatusResponse(state, userId, this.env));
+    }
+
     return jsonResponse({ error: "Not Found" }, 404);
   }
 
@@ -358,5 +382,43 @@ export class BreakRoom {
     }
 
     return extras;
+  }
+
+  private async parseAtmosphereUpdate(
+    request: Request,
+  ): Promise<AtmosphereUpdate | Response> {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: "Bad Request" }, 400);
+    }
+
+    if (typeof body !== "object" || body === null) {
+      return jsonResponse({ error: "Bad Request" }, 400);
+    }
+
+    const raw = body as Record<string, unknown>;
+    const update: AtmosphereUpdate = {};
+
+    if (raw.season !== undefined) {
+      if (!(SEASONS as readonly unknown[]).includes(raw.season)) {
+        return jsonResponse({ error: "Invalid season" }, 400);
+      }
+      update.season = raw.season as Season;
+    }
+
+    if (raw.weather !== undefined) {
+      if (!(WEATHERS as readonly unknown[]).includes(raw.weather)) {
+        return jsonResponse({ error: "Invalid weather" }, 400);
+      }
+      update.weather = raw.weather as Weather;
+    }
+
+    if (Object.keys(update).length === 0) {
+      return jsonResponse({ error: "Nothing to update" }, 400);
+    }
+
+    return update;
   }
 }

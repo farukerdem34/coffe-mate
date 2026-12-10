@@ -5,16 +5,20 @@ import {
   setStreakPaused,
   toGamificationView,
 } from "./gamification.ts";
-import { USER_STATUSES } from "./types.ts";
+import { SEASONS, USER_STATUSES, WEATHERS } from "./types.ts";
 import type {
+  AtmosphereState,
+  AtmosphereUpdate,
   BreakState,
   Env,
+  Season,
   StatusResponse,
   ToggleAction,
   UserExtras,
   UserId,
   UserState,
   UserStatus,
+  Weather,
 } from "./types.ts";
 
 export const STATE_KEY = "break_state";
@@ -22,7 +26,43 @@ const DEFAULT_NAME_A = "Kullanıcı A";
 const DEFAULT_NAME_B = "Kullanıcı B";
 
 const DEFAULT_STATUS: UserStatus = "working";
+const DEFAULT_WEATHER: Weather = "sunny";
 export const MAX_MESSAGE_LENGTH = 140;
+
+export function getDefaultSeason(now: number = Date.now()): Season {
+  const month = new Date(now).getUTCMonth(); // 0..11
+  if (month >= 2 && month <= 4) return "spring";
+  if (month >= 5 && month <= 7) return "summer";
+  if (month >= 8 && month <= 10) return "autumn";
+  return "winter";
+}
+
+export function createDefaultAtmosphere(
+  now: number = Date.now(),
+): AtmosphereState {
+  return {
+    season: getDefaultSeason(now),
+    weather: DEFAULT_WEATHER,
+  };
+}
+
+export function normalizeAtmosphere(
+  value: unknown,
+  now: number = Date.now(),
+): AtmosphereState {
+  const fallback = createDefaultAtmosphere(now);
+  if (typeof value !== "object" || value === null) {
+    return fallback;
+  }
+  const raw = value as Record<string, unknown>;
+  const season = (SEASONS as readonly unknown[]).includes(raw.season)
+    ? (raw.season as Season)
+    : fallback.season;
+  const weather = (WEATHERS as readonly unknown[]).includes(raw.weather)
+    ? (raw.weather as Weather)
+    : fallback.weather;
+  return { season, weather };
+}
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 // Accepts a bare video id, youtu.be/, watch?v=, /embed/, /shorts/, /live/ links
@@ -79,6 +119,7 @@ export function createDefaultState(): BreakState {
     },
     lastMatchAt: null,
     gamification: createDefaultGamification(),
+    atmosphere: createDefaultAtmosphere(),
   };
 }
 
@@ -158,6 +199,7 @@ export function normalizeBreakState(value: unknown): BreakState {
     },
     lastMatchAt: candidate.lastMatchAt as number | null,
     gamification: normalizeGamification(candidate.gamification),
+    atmosphere: normalizeAtmosphere(candidate.atmosphere),
   };
 }
 
@@ -206,6 +248,7 @@ export function applyToggleUserBreak(
     const hasMusic = Boolean(me.music || partner.music);
     return {
       state: {
+        ...prev,
         users: {
           userA: { ...prev.users.userA, ready: false, since: null },
           userB: { ...prev.users.userB, ready: false, since: null },
@@ -258,6 +301,19 @@ export function applyStreakPaused(
   };
 }
 
+export function applyAtmosphereUpdate(
+  prev: BreakState,
+  update: AtmosphereUpdate,
+): BreakState {
+  return {
+    ...prev,
+    atmosphere: {
+      ...prev.atmosphere,
+      ...update,
+    },
+  };
+}
+
 function resolveUserName(userId: UserId, env: Env): string {
   if (userId === "userA") {
     const name = env.NAME_A?.trim();
@@ -295,5 +351,6 @@ export function toStatusResponse(
     },
     lastMatchAt: state.lastMatchAt,
     gamification: toGamificationView(state.gamification),
+    atmosphere: state.atmosphere,
   };
 }

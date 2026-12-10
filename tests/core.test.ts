@@ -10,9 +10,12 @@ import {
   setStreakPaused,
 } from "../src/gamification.ts";
 import {
+  applyAtmosphereUpdate,
   applyToggleUserBreak,
   applyUserUpdate,
   createDefaultState,
+  getDefaultSeason,
+  normalizeAtmosphere,
   parseBreakState,
   parseYouTubeVideoId,
 } from "../src/state.ts";
@@ -274,4 +277,76 @@ test("room: migrates legacy state from COFFE_MATE_KV on first load", async () =>
   assert.equal(body.me.status, "reading");
   assert.equal(body.me.message, "hello");
   assert.ok(store.has("break_state"));
+});
+
+test("atmosphere: defaults by calendar season, sanitizes invalid input, and persists via /api/atmosphere", async () => {
+  assert.equal(getDefaultSeason(Date.UTC(2026, 0, 15)), "winter");
+  assert.equal(getDefaultSeason(Date.UTC(2026, 3, 15)), "spring");
+  assert.equal(getDefaultSeason(Date.UTC(2026, 6, 15)), "summer");
+  assert.equal(getDefaultSeason(Date.UTC(2026, 9, 15)), "autumn");
+
+  const fallbackTime = Date.UTC(2026, 9, 15);
+  assert.deepEqual(normalizeAtmosphere(null, fallbackTime), {
+    season: "autumn",
+    weather: "sunny",
+  });
+  assert.deepEqual(
+    normalizeAtmosphere({ season: "monsoon", weather: "snowy" }, fallbackTime),
+    { season: "autumn", weather: "snowy" },
+  );
+
+  // Preserved across toggle match
+  const s0 = applyAtmosphereUpdate(createDefaultState(), {
+    season: "winter",
+    weather: "snowy",
+  });
+  const armed = applyToggleUserBreak(s0, "userA", 1000).state;
+  const matched = applyToggleUserBreak(armed, "userB", 2000).state;
+  assert.deepEqual(matched.atmosphere, { season: "winter", weather: "snowy" });
+
+  // Room API validation & persistence
+  const { ctx } = makeMockDOState();
+  const env = makeEnv();
+  const room = new BreakRoom(ctx, env);
+
+  const badRes = await room.fetch(
+    new Request("https://example.com/api/atmosphere", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer secret-token-a",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ weather: "tornado" }),
+    }),
+  );
+  assert.equal(badRes.status, 400);
+
+  const okRes = await room.fetch(
+    new Request("https://example.com/api/atmosphere", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer secret-token-a",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ season: "autumn", weather: "rainy" }),
+    }),
+  );
+  assert.equal(okRes.status, 200);
+  const okBody = (await okRes.json()) as {
+    atmosphere: { season: string; weather: string };
+  };
+  assert.deepEqual(okBody.atmosphere, { season: "autumn", weather: "rainy" });
+
+  const statusRes = await room.fetch(
+    new Request("https://example.com/api/status", {
+      headers: { Authorization: "Bearer secret-token-b" },
+    }),
+  );
+  const statusBody = (await statusRes.json()) as {
+    atmosphere: { season: string; weather: string };
+  };
+  assert.deepEqual(statusBody.atmosphere, {
+    season: "autumn",
+    weather: "rainy",
+  });
 });

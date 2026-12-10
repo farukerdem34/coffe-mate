@@ -28,6 +28,25 @@ export const USER_STATUSES = [
 
 export type UserStatus = (typeof USER_STATUSES)[number];
 
+export const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+export type Season = (typeof SEASONS)[number];
+
+export const WEATHERS = [
+  "sunny",
+  "rainy",
+  "snowy",
+  "windy",
+  "stormy",
+] as const;
+export type Weather = (typeof WEATHERS)[number];
+
+export interface AtmosphereState {
+  season: Season;
+  weather: Weather;
+}
+
+export type AtmosphereUpdate = Partial<AtmosphereState>;
+
 export interface UserState {
   ready: boolean;
   since: number | null;
@@ -107,6 +126,7 @@ export interface BreakState {
   users: Record<UserId, UserState>;
   lastMatchAt: number | null;
   gamification: GamificationState;
+  atmosphere: AtmosphereState;
 }
 
 /** Accepted shape for partial user updates (status picker, speech bubble, music). */
@@ -129,6 +149,7 @@ export interface StatusResponse {
   partner: ApiUserView;
   lastMatchAt: number | null;
   gamification: GamificationView;
+  atmosphere: AtmosphereState;
 }
 
 export type ToggleAction = "armed" | "cancelled" | "matched";
