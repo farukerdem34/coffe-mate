@@ -35,6 +35,62 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     hour12: false,
   });
 
+  const dateTimeFormatter = new Intl.DateTimeFormat("tr-TR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+  const shortDateFormatter = new Intl.DateTimeFormat("tr-TR", {
+    day: "2-digit",
+    month: "short",
+  });
+
+  const BADGE_META = {
+    first_match: {
+      emoji: "☕",
+      title: "İlk Mola",
+      desc: "İlk ortak molanızı verdiniz",
+    },
+    quick_sync: {
+      emoji: "⚡",
+      title: "Anında Eşleşme",
+      desc: "Hazır olduktan sonraki 2 dk içinde eşleştiniz",
+    },
+    morning_brew: {
+      emoji: "🌅",
+      title: "Sabah Kahvesi",
+      desc: "11:00 öncesi ortak mola",
+    },
+    night_owl: {
+      emoji: "🌙",
+      title: "Gece Kuşları",
+      desc: "21:00 sonrası ortak mola",
+    },
+    music_break: {
+      emoji: "🎵",
+      title: "Müzikli Mola",
+      desc: "Müzik ekliyken ortak mola verdiniz",
+    },
+    streak_5: {
+      emoji: "🔥",
+      title: "Tam Hafta",
+      desc: "5 iş günü üst üste ortak mola",
+    },
+    weekly_goal: {
+      emoji: "🎯",
+      title: "Haftalık Ritim",
+      desc: "Bir haftada 5 ortak mola hedefine ulaştınız",
+    },
+    ten_breaks: {
+      emoji: "🏆",
+      title: "10. Fincan",
+      desc: "Toplam 10 ortak mola tamamladınız",
+    },
+  };
+
   // DOM elements
   const lockView = document.getElementById("lock-view");
   const mainView = document.getElementById("main-view");
@@ -47,6 +103,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const syncDotEl = document.getElementById("sync-dot");
   const logoutBtn = document.getElementById("logout-btn");
   const matchBanner = document.getElementById("match-banner");
+  const matchBannerTextEl = document.getElementById("match-banner-text");
   const errorBanner = document.getElementById("error-banner");
 
   const partnerCard = document.getElementById("partner-card");
@@ -83,6 +140,31 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const actionSublabelEl = document.getElementById("action-sublabel");
   const lastMatchEl = document.getElementById("last-match");
 
+  const gamifyOpenBtn = document.getElementById("gamify-open-btn");
+  const gamifyBadgesBtn = document.getElementById("gamify-badges-btn");
+  const gamifyLevelBadgeEl = document.getElementById("gamify-level-badge");
+  const gamifyLevelTitleEl = document.getElementById("gamify-level-title");
+  const gamifyStreakPillEl = document.getElementById("gamify-streak-pill");
+  const gamifyStreakTextEl = document.getElementById("gamify-streak-text");
+  const gamifyProgressBarEl = document.getElementById("gamify-progress-bar");
+  const gamifyProgressFillEl = document.getElementById("gamify-progress-fill");
+  const gamifyXpTextEl = document.getElementById("gamify-xp-text");
+  const gamifyWeeklyDotsEl = document.getElementById("gamify-weekly-dots");
+  const gamifyWeeklyLabelEl = document.getElementById("gamify-weekly-label");
+  const gamifyFreezeBtn = document.getElementById("gamify-freeze-btn");
+  const gamifyBadgesSummaryEl = document.getElementById("gamify-badges-summary");
+
+  const gamifyModal = document.getElementById("gamify-modal");
+  const gamifyModalBackdrop = document.getElementById("gamify-modal-backdrop");
+  const gamifyModalClose = document.getElementById("gamify-modal-close");
+  const gmLevelSubtitleEl = document.getElementById("gm-level-subtitle");
+  const gmTotalEl = document.getElementById("gm-total");
+  const gmStreakEl = document.getElementById("gm-streak");
+  const gmBestEl = document.getElementById("gm-best");
+  const gmFreezeBtn = document.getElementById("gm-freeze-btn");
+  const gmBadgesGridEl = document.getElementById("gm-badges-grid");
+  const gmHistoryListEl = document.getElementById("gm-history-list");
+
   // App state
   let currentState = null;
   let pollTimerId = null;
@@ -90,6 +172,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   let isFetchingStatus = false;
   let isToggling = false;
   let isSettingStatus = false;
+  let isTogglingFreeze = false;
   let figures = null;
 
   // WebSocket live sync (push channel; polling is the fallback while down)
@@ -185,6 +268,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   function showLockView(errorMessage) {
     stopPolling();
     closeWebSocket();
+    closeGamifyModal();
     currentState = null;
     mainView.hidden = true;
     lockView.hidden = false;
@@ -213,15 +297,176 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }
   }
 
-  function showMatchBanner() {
+  function showMatchBanner(customMessage) {
     if (matchBannerTimerId !== null) {
       window.clearTimeout(matchBannerTimerId);
+    }
+    if (matchBannerTextEl) {
+      matchBannerTextEl.textContent =
+        customMessage || "Mola vakti! Bildirim gönderildi.";
     }
     matchBanner.hidden = false;
     matchBannerTimerId = window.setTimeout(() => {
       matchBanner.hidden = true;
       matchBannerTimerId = null;
     }, MATCH_BANNER_MS);
+  }
+
+  function buildMatchBannerMessage(prevGamify, nextGamify) {
+    if (!nextGamify) return "Mola vakti! Bildirim gönderildi.";
+    const parts = ["Mola vakti!"];
+
+    if (prevGamify) {
+      const xpGain = nextGamify.xp - prevGamify.xp;
+      if (xpGain > 0) {
+        parts.push(`+${xpGain} XP`);
+      }
+      if (nextGamify.level > prevGamify.level) {
+        parts.push(`Seviye ${nextGamify.level}: ${nextGamify.levelTitle}!`);
+      } else {
+        const prevUnlocked = new Set(
+          (prevGamify.badges || [])
+            .filter((b) => b.unlockedAt !== null)
+            .map((b) => b.id),
+        );
+        const newlyUnlocked = (nextGamify.badges || []).find(
+          (b) => b.unlockedAt !== null && !prevUnlocked.has(b.id),
+        );
+        if (newlyUnlocked && BADGE_META[newlyUnlocked.id]) {
+          const meta = BADGE_META[newlyUnlocked.id];
+          parts.push(`Yeni rozet: ${meta.emoji} ${meta.title}`);
+        }
+      }
+    }
+
+    return parts.length > 1
+      ? parts.join(" · ")
+      : "Mola vakti! Bildirim gönderildi.";
+  }
+
+  function renderGamification(g) {
+    if (!g) return;
+
+    gamifyLevelBadgeEl.textContent = `Lv ${g.level}`;
+    gamifyLevelTitleEl.textContent = g.levelTitle;
+    gamifyProgressBarEl.setAttribute("aria-valuenow", String(g.levelProgressPct));
+    gamifyProgressFillEl.style.width = `${g.levelProgressPct}%`;
+    gamifyXpTextEl.textContent =
+      g.nextLevelXp !== null
+        ? `${g.xp} / ${g.nextLevelXp} XP`
+        : `${g.xp} XP · Ustalık seviyesi ✨`;
+
+    if (g.streakPaused) {
+      gamifyStreakPillEl.dataset.state = "paused";
+      gamifyStreakTextEl.textContent = `❄️ Duraklatıldı (${g.currentStreak})`;
+    } else if (g.currentStreak > 0) {
+      gamifyStreakPillEl.dataset.state = "active";
+      gamifyStreakTextEl.textContent = g.isWeekend
+        ? `🔥 ${g.currentStreak} gün · Hafta sonu`
+        : `🔥 ${g.currentStreak} gün`;
+    } else {
+      gamifyStreakPillEl.dataset.state = "idle";
+      gamifyStreakTextEl.textContent = "🔥 0 gün";
+    }
+
+    // Weekly goal dots
+    gamifyWeeklyDotsEl.textContent = "";
+    const goal = Math.max(1, g.weeklyGoal || 5);
+    for (let i = 0; i < goal; i += 1) {
+      const dot = document.createElement("span");
+      dot.className = "gamify-dot";
+      dot.dataset.filled = String(i < g.weeklyCount);
+      gamifyWeeklyDotsEl.appendChild(dot);
+    }
+    gamifyWeeklyLabelEl.textContent =
+      g.weeklyCount >= goal
+        ? "Haftalık hedef tamamlandı! ✨"
+        : `${g.weeklyCount}/${goal} bu hafta`;
+
+    // Freeze controls
+    const paused = Boolean(g.streakPaused);
+    gamifyFreezeBtn.setAttribute("aria-pressed", String(paused));
+    gamifyFreezeBtn.textContent = paused ? "▶️ Devam Et" : "❄️ Duraklat";
+    gmFreezeBtn.setAttribute("aria-pressed", String(paused));
+    gmFreezeBtn.textContent = paused ? "▶️ Seriye Devam Et" : "❄️ Seriyi Duraklat";
+
+    // Modal stats & badge summary
+    const badges = Array.isArray(g.badges) ? g.badges : [];
+    const unlockedCount = badges.filter((b) => b.unlockedAt !== null).length;
+    gamifyBadgesSummaryEl.textContent = `Rozetler & Geçmiş · ${unlockedCount}/${badges.length}`;
+    gmLevelSubtitleEl.textContent = `Lv ${g.level} · ${g.levelTitle} (${g.xp} XP)`;
+    gmTotalEl.textContent = String(g.totalMatches);
+    gmStreakEl.textContent = paused ? `${g.currentStreak} ❄️` : `${g.currentStreak}`;
+    gmBestEl.textContent = String(g.bestStreak);
+
+    // Badges grid
+    gmBadgesGridEl.textContent = "";
+    for (const badge of badges) {
+      const meta = BADGE_META[badge.id];
+      if (!meta) continue;
+      const unlocked = badge.unlockedAt !== null;
+      const card = document.createElement("div");
+      card.className = "gm-badge";
+      card.dataset.unlocked = String(unlocked);
+
+      const icon = document.createElement("span");
+      icon.className = "gm-badge-icon";
+      icon.textContent = meta.emoji;
+      icon.setAttribute("aria-hidden", "true");
+
+      const copy = document.createElement("div");
+      copy.className = "gm-badge-copy";
+
+      const title = document.createElement("span");
+      title.className = "gm-badge-title";
+      title.textContent = meta.title;
+
+      const desc = document.createElement("span");
+      desc.className = "gm-badge-desc";
+      desc.textContent = unlocked
+        ? `${meta.desc} · ${shortDateFormatter.format(new Date(badge.unlockedAt))}`
+        : meta.desc;
+
+      copy.appendChild(title);
+      copy.appendChild(desc);
+      card.appendChild(icon);
+      card.appendChild(copy);
+      gmBadgesGridEl.appendChild(card);
+    }
+
+    // Recent match history
+    const history = Array.isArray(g.history) ? g.history : [];
+    gmHistoryListEl.textContent = "";
+    if (history.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "gm-history-empty";
+      empty.textContent = "Henüz kayıtlı ortak mola yok. İlk eşleşmede burada görünecek.";
+      gmHistoryListEl.appendChild(empty);
+    } else {
+      for (const entry of history) {
+        const li = document.createElement("li");
+        li.className = "gm-history-item";
+
+        const meta = document.createElement("span");
+        meta.className = "gm-history-meta";
+        const tags = [
+          entry.quickSync ? "⚡" : "",
+          entry.withMusic ? "🎵" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const formatted = dateTimeFormatter.format(new Date(entry.at));
+        meta.textContent = tags ? `${formatted} · ${tags}` : formatted;
+
+        const xp = document.createElement("span");
+        xp.className = "gm-history-xp";
+        xp.textContent = `+${entry.xpAwarded} XP`;
+
+        li.appendChild(meta);
+        li.appendChild(xp);
+        gmHistoryListEl.appendChild(li);
+      }
+    }
   }
 
   function renderState(state) {
@@ -315,6 +560,8 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     } else {
       lastMatchEl.textContent = "Henüz ortak mola yok";
     }
+
+    renderGamification(state.gamification);
   }
 
   async function apiRequest(path, method, body) {
@@ -398,6 +645,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   // when lastMatchAt changed since the previous state.
   function applyState(data) {
     const previousLastMatchAt = currentState ? currentState.lastMatchAt : null;
+    const previousGamification = currentState ? currentState.gamification : null;
     const hadPreviousState = currentState !== null;
 
     setErrorBanner("");
@@ -410,7 +658,9 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
       typeof data.lastMatchAt === "number" &&
       data.lastMatchAt !== previousLastMatchAt
     ) {
-      showMatchBanner();
+      showMatchBanner(
+        buildMatchBannerMessage(previousGamification, data.gamification),
+      );
       showMatchNotification(data.partner && data.partner.name);
       if (figures) figures.celebrate();
     }
@@ -457,12 +707,17 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     setErrorBanner("");
 
     try {
+      const previousGamification = currentState
+        ? currentState.gamification
+        : null;
       const data = await apiRequest("/api/toggle", "POST");
       syncDotEl.dataset.status = "online";
       renderState(data);
 
       if (data.action === "matched") {
-        showMatchBanner();
+        showMatchBanner(
+          buildMatchBannerMessage(previousGamification, data.gamification),
+        );
         showMatchNotification(data.partner && data.partner.name);
         if (figures) figures.celebrate();
       }
@@ -765,8 +1020,59 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }, wsRetryDelay + jitter);
   }
 
+  async function handleToggleFreeze() {
+    if (isTogglingFreeze || !currentState || !currentState.gamification) return;
+    isTogglingFreeze = true;
+    gamifyFreezeBtn.disabled = true;
+    gmFreezeBtn.disabled = true;
+    setErrorBanner("");
+    try {
+      const nextPaused = !currentState.gamification.streakPaused;
+      const data = await apiRequest("/api/gamification/freeze", "POST", {
+        paused: nextPaused,
+      });
+      syncDotEl.dataset.status = "online";
+      applyState(data);
+    } catch (err) {
+      if (err && err.status === 401) {
+        clearToken();
+        showLockView("Yetkisiz Erişim — Oturum doğrulanamadı.");
+        return;
+      }
+      syncDotEl.dataset.status = "offline";
+      setErrorBanner("Seri durumu güncellenemedi. Lütfen tekrar dene.");
+    } finally {
+      isTogglingFreeze = false;
+      gamifyFreezeBtn.disabled = false;
+      gmFreezeBtn.disabled = false;
+    }
+  }
+
+  function openGamifyModal() {
+    if (!gamifyModal) return;
+    gamifyModal.hidden = false;
+    gamifyModalClose?.focus();
+  }
+
+  function closeGamifyModal() {
+    if (!gamifyModal || gamifyModal.hidden) return;
+    gamifyModal.hidden = true;
+  }
+
   // Event listeners
   actionBtn.addEventListener("click", handleToggle);
+  gamifyFreezeBtn?.addEventListener("click", handleToggleFreeze);
+  gmFreezeBtn?.addEventListener("click", handleToggleFreeze);
+  gamifyOpenBtn?.addEventListener("click", openGamifyModal);
+  gamifyBadgesBtn?.addEventListener("click", openGamifyModal);
+  gamifyModalClose?.addEventListener("click", closeGamifyModal);
+  gamifyModalBackdrop?.addEventListener("click", closeGamifyModal);
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeGamifyModal();
+    }
+  });
 
   window.addEventListener("pointermove", (e) => {
     if (!figures?.setCursor || !window.innerWidth || !window.innerHeight) return;
