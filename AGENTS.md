@@ -75,9 +75,10 @@ Names come from `[vars] NAME_A`/`NAME_B` (wrangler.toml), default "Kullanıcı A
 
 ## Skills / hints
 
-- `/Users/ferdem/.bun/bin/cf` for Cloudflare CLI
+- `$HOME/.bun/bin/cf` for Cloudflare CLI
 - atomic-commits skill
 - `cf-cli`, `cloudflare`, `workers-best-practices`, `workers-development` skills
+- use `threejs-*` skills for threejs development.
 
 ## Known gaps / risks
 
