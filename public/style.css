@@ -382,52 +382,6 @@
   right: var(--space-sm);
 }
 
-/* Speech Bubbles */
-.speech-bubble {
-  position: absolute;
-  top: var(--space-sm);
-  max-width: 44%;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-inner);
-  background: var(--color-paper-3);
-  border: 1px solid color-mix(in oklab, var(--color-light) 12%, transparent);
-  color: var(--color-ink);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 1.35;
-  overflow-wrap: break-word;
-  pointer-events: none;
-  z-index: var(--z-raised);
-}
-
-.speech-bubble::after {
-  content: "";
-  position: absolute;
-  bottom: -5px;
-  width: 8px;
-  height: 8px;
-  background: var(--color-paper-3);
-  border-right: 1px solid color-mix(in oklab, var(--color-light) 12%, transparent);
-  border-bottom: 1px solid color-mix(in oklab, var(--color-light) 12%, transparent);
-  transform: rotate(45deg);
-}
-
-.speech-bubble-a {
-  left: var(--space-sm);
-}
-
-.speech-bubble-a::after {
-  left: var(--space-md);
-}
-
-.speech-bubble-b {
-  right: var(--space-sm);
-}
-
-.speech-bubble-b::after {
-  right: var(--space-md);
-}
-
 /* Partner Status Row (inside stage, separated by hairline) */
 .partner-card {
   padding-top: var(--space-sm);

@@ -7,6 +7,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const TOKEN_STORAGE_KEY = "async_break_token";
   const POLL_INTERVAL_MS = 15000;
   const MATCH_BANNER_MS = 6000;
+  const WS_CLOSE_UNAUTHORIZED = 4001;
 
   // Mirror of USER_STATUSES on the Worker; chip = first person, label = third person.
   const STATUS_META = {
@@ -114,8 +115,6 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   const figureCanvasEl = document.getElementById("figure-canvas");
   const figureTagAEl = document.getElementById("figure-tag-a");
   const figureTagBEl = document.getElementById("figure-tag-b");
-  const bubbleAE = document.getElementById("bubble-a");
-  const bubbleBE = document.getElementById("bubble-b");
   const messageForm = document.getElementById("message-form");
   const messageInput = document.getElementById("message-input");
   const messageSubmit = document.getElementById("message-submit");
@@ -174,6 +173,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
   let isSettingStatus = false;
   let isTogglingFreeze = false;
   let figures = null;
+  let figuresInitialized = false;
 
   // WebSocket live sync (push channel; polling is the fallback while down)
   let ws = null;
@@ -282,9 +282,21 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }
   }
 
+  function ensureFigures() {
+    if (figuresInitialized) return;
+    figuresInitialized = true;
+    try {
+      figures = createFigureScene(figureCanvasEl);
+    } catch {
+      // shortcut: no WebGL context → page keeps working without the 3D stage
+      figures = null;
+    }
+  }
+
   function showMainView() {
     lockView.hidden = true;
     mainView.hidden = false;
+    ensureFigures();
   }
 
   function setErrorBanner(message) {
@@ -494,15 +506,13 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
       }
     }
 
-    // 3D speech bubbles above each figure; keep DOM bubbles hidden
+    // 3D speech bubbles above each figure
     if (me && partner) {
       const messageOf = (id) => (me.id === id ? me.message : partner.message);
       if (figures?.setMessage) {
         figures.setMessage("userA", messageOf("userA") || "");
         figures.setMessage("userB", messageOf("userB") || "");
       }
-      if (bubbleAE) bubbleAE.hidden = true;
-      if (bubbleBE) bubbleBE.hidden = true;
       // Keep the composer in sync unless the user is typing in it
       if (document.activeElement !== messageInput) {
         messageInput.value = me.message || "";
@@ -690,6 +700,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
       if (fromAuthAttempt) {
         showLockView("Bağlantı kurulamadı. Lütfen tekrar dene.");
       } else {
+        showMainView();
         setErrorBanner("Sunucuya ulaşılamadı. Bağlantı yenilendiğinde tekrar denenecek.");
       }
       return false;
@@ -707,20 +718,8 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     setErrorBanner("");
 
     try {
-      const previousGamification = currentState
-        ? currentState.gamification
-        : null;
       const data = await apiRequest("/api/toggle", "POST");
-      syncDotEl.dataset.status = "online";
-      renderState(data);
-
-      if (data.action === "matched") {
-        showMatchBanner(
-          buildMatchBannerMessage(previousGamification, data.gamification),
-        );
-        showMatchNotification(data.partner && data.partner.name);
-        if (figures) figures.celebrate();
-      }
+      applyState(data);
     } catch (err) {
       if (err && err.status === 401) {
         clearToken();
@@ -999,7 +998,7 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
       ws = null;
       wsAuthenticated = false;
 
-      if (event.code === 1008) {
+      if (event.code === WS_CLOSE_UNAUTHORIZED) {
         // Server rejected the token: session is gone.
         clearToken();
         showLockView("Yetkisiz Erişim — Erişim anahtarı doğrulanamadı.");
@@ -1124,6 +1123,14 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     }
   });
 
+  window.addEventListener("online", () => {
+    if (!getStoredToken()) return;
+    connectWebSocket();
+    fetchStatus().then((ok) => {
+      if (ok && !wsAuthenticated) startPolling();
+    });
+  });
+
   function registerServiceWorker() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
@@ -1138,24 +1145,21 @@ import { playVideo, seekTo, togglePlayback } from "./music.js";
     registerServiceWorker();
     buildStatusPicker();
 
-    try {
-      figures = createFigureScene(figureCanvasEl);
-    } catch {
-      // shortcut: no WebGL context → page keeps working without the 3D stage
-      figures = null;
-    }
-
     if (!getStoredToken()) {
       showLockView("");
       return;
     }
 
     const ok = await fetchStatus();
+    if (!getStoredToken()) {
+      return;
+    }
+
     if (ok) {
       requestNotificationPermission();
-      connectWebSocket();
-      startPolling();
     }
+    connectWebSocket();
+    startPolling();
   }
 
   init();
