@@ -1,5 +1,5 @@
-import { BreakRoom, jsonResponse, roomStub } from "./room";
-import type { Env } from "./types";
+import { BreakRoom, jsonResponse, roomStub } from "./room.ts";
+import type { Env } from "./types.ts";
 
 export { BreakRoom };
 

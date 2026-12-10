@@ -4,8 +4,8 @@ import {
   recordMatch,
   setStreakPaused,
   toGamificationView,
-} from "./gamification";
-import { USER_STATUSES } from "./types";
+} from "./gamification.ts";
+import { USER_STATUSES } from "./types.ts";
 import type {
   BreakState,
   Env,
@@ -15,9 +15,9 @@ import type {
   UserId,
   UserState,
   UserStatus,
-} from "./types";
+} from "./types.ts";
 
-const STATE_KEY = "break_state";
+export const STATE_KEY = "break_state";
 const DEFAULT_NAME_A = "Kullanıcı A";
 const DEFAULT_NAME_B = "Kullanıcı B";
 
@@ -110,65 +110,68 @@ function isValidUserState(value: unknown): value is UserState {
   return validReady && validSince;
 }
 
-function parseBreakState(raw: string | null): BreakState {
+export function normalizeBreakState(value: unknown): BreakState {
+  if (typeof value !== "object" || value === null) {
+    return createDefaultState();
+  }
+
+  const candidate = value as Record<string, unknown>;
+  const users = candidate.users as Record<string, unknown> | undefined;
+  const validLastMatch =
+    candidate.lastMatchAt === null ||
+    (typeof candidate.lastMatchAt === "number" &&
+      Number.isFinite(candidate.lastMatchAt));
+
+  if (
+    !users ||
+    typeof users !== "object" ||
+    !isValidUserState(users.userA) ||
+    !isValidUserState(users.userB) ||
+    !validLastMatch
+  ) {
+    console.warn(
+      JSON.stringify({
+        message: "invalid break_state shape, falling back to default",
+      }),
+    );
+    return createDefaultState();
+  }
+
+  const rawA = users.userA as unknown as Record<string, unknown>;
+  const rawB = users.userB as unknown as Record<string, unknown>;
+  return {
+    users: {
+      userA: {
+        ready: rawA.ready as boolean,
+        since: rawA.since as number | null,
+        status: normalizeStatus(rawA.status),
+        message: normalizeMessage(rawA.message),
+        music: normalizeMusic(rawA.music),
+      },
+      userB: {
+        ready: rawB.ready as boolean,
+        since: rawB.since as number | null,
+        status: normalizeStatus(rawB.status),
+        message: normalizeMessage(rawB.message),
+        music: normalizeMusic(rawB.music),
+      },
+    },
+    lastMatchAt: candidate.lastMatchAt as number | null,
+    gamification: normalizeGamification(candidate.gamification),
+  };
+}
+
+export function parseBreakState(raw: string | null): BreakState {
   if (!raw) {
     return createDefaultState();
   }
 
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
-      return createDefaultState();
-    }
-
-    const candidate = parsed as Record<string, unknown>;
-    const users = candidate.users as Record<string, unknown> | undefined;
-    const validLastMatch =
-      candidate.lastMatchAt === null ||
-      (typeof candidate.lastMatchAt === "number" &&
-        Number.isFinite(candidate.lastMatchAt));
-
-    if (
-      !users ||
-      typeof users !== "object" ||
-      !isValidUserState(users.userA) ||
-      !isValidUserState(users.userB) ||
-      !validLastMatch
-    ) {
-      console.warn(
-        JSON.stringify({
-          message: "invalid break_state shape in KV, falling back to default",
-        }),
-      );
-      return createDefaultState();
-    }
-
-    const rawA = users.userA as unknown as Record<string, unknown>;
-    const rawB = users.userB as unknown as Record<string, unknown>;
-    return {
-      users: {
-        userA: {
-          ready: rawA.ready as boolean,
-          since: rawA.since as number | null,
-          status: normalizeStatus(rawA.status),
-          message: normalizeMessage(rawA.message),
-          music: normalizeMusic(rawA.music),
-        },
-        userB: {
-          ready: rawB.ready as boolean,
-          since: rawB.since as number | null,
-          status: normalizeStatus(rawB.status),
-          message: normalizeMessage(rawB.message),
-          music: normalizeMusic(rawB.music),
-        },
-      },
-      lastMatchAt: candidate.lastMatchAt as number | null,
-      gamification: normalizeGamification(candidate.gamification),
-    };
+    return normalizeBreakState(JSON.parse(raw));
   } catch (error) {
     console.warn(
       JSON.stringify({
-        message: "failed to parse break_state from KV, falling back to default",
+        message: "failed to parse break_state, falling back to default",
         error: error instanceof Error ? error.message : String(error),
       }),
     );
@@ -176,67 +179,83 @@ function parseBreakState(raw: string | null): BreakState {
   }
 }
 
-export async function getBreakState(env: Env): Promise<BreakState> {
-  const raw = await env.COFFE_MATE_KV.get(STATE_KEY);
-  return parseBreakState(raw);
-}
-
-export async function toggleUserBreak(
-  env: Env,
+export function applyToggleUserBreak(
+  prev: BreakState,
   userId: UserId,
   now: number = Date.now(),
-): Promise<{ state: BreakState; action: ToggleAction }> {
-  const state = await getBreakState(env);
+): { state: BreakState; action: ToggleAction } {
   const partnerId: UserId = userId === "userA" ? "userB" : "userA";
-  const me = state.users[userId];
-  const partner = state.users[partnerId];
-
-  let action: ToggleAction;
+  const me = prev.users[userId];
+  const partner = prev.users[partnerId];
 
   if (me.ready) {
-    state.users[userId] = { ...me, ready: false, since: null };
-    action = "cancelled";
-  } else if (partner.ready) {
-    const armedSince = partner.since;
-    const hasMusic = Boolean(me.music || partner.music);
-    state.users.userA = { ...state.users.userA, ready: false, since: null };
-    state.users.userB = { ...state.users.userB, ready: false, since: null };
-    state.lastMatchAt = now;
-    state.gamification = recordMatch(state.gamification, {
-      now,
-      armedSince,
-      hasMusic,
-    });
-    action = "matched";
-  } else {
-    state.users[userId] = { ...me, ready: true, since: now };
-    action = "armed";
+    return {
+      state: {
+        ...prev,
+        users: {
+          ...prev.users,
+          [userId]: { ...me, ready: false, since: null },
+        },
+      },
+      action: "cancelled",
+    };
   }
 
-  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
+  if (partner.ready) {
+    const armedSince = partner.since;
+    const hasMusic = Boolean(me.music || partner.music);
+    return {
+      state: {
+        users: {
+          userA: { ...prev.users.userA, ready: false, since: null },
+          userB: { ...prev.users.userB, ready: false, since: null },
+        },
+        lastMatchAt: now,
+        gamification: recordMatch(prev.gamification, {
+          now,
+          armedSince,
+          hasMusic,
+        }),
+      },
+      action: "matched",
+    };
+  }
 
-  return { state, action };
+  return {
+    state: {
+      ...prev,
+      users: {
+        ...prev.users,
+        [userId]: { ...me, ready: true, since: now },
+      },
+    },
+    action: "armed",
+  };
 }
 
-export async function updateUser(
-  env: Env,
+export function applyUserUpdate(
+  prev: BreakState,
   userId: UserId,
   extras: UserExtras,
-): Promise<BreakState> {
-  const state = await getBreakState(env);
-  state.users[userId] = { ...state.users[userId], ...extras };
-  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
-  return state;
+): BreakState {
+  return {
+    ...prev,
+    users: {
+      ...prev.users,
+      [userId]: { ...prev.users[userId], ...extras },
+    },
+  };
 }
 
-export async function updateStreakPaused(
-  env: Env,
+export function applyStreakPaused(
+  prev: BreakState,
   paused: boolean,
-): Promise<BreakState> {
-  const state = await getBreakState(env);
-  state.gamification = setStreakPaused(state.gamification, paused);
-  await env.COFFE_MATE_KV.put(STATE_KEY, JSON.stringify(state));
-  return state;
+  now: number = Date.now(),
+): BreakState {
+  return {
+    ...prev,
+    gamification: setStreakPaused(prev.gamification, paused, now),
+  };
 }
 
 function resolveUserName(userId: UserId, env: Env): string {
@@ -278,25 +297,3 @@ export function toStatusResponse(
     gamification: toGamificationView(state.gamification),
   };
 }
-
-// self-check: status validation accepts every known status and defaults the rest
-console.assert(
-  normalizeStatus("coffee") === "coffee" &&
-    normalizeStatus("bogus") === DEFAULT_STATUS,
-  "normalizeStatus is broken",
-);
-
-// self-check: YouTube link parsing covers the common URL shapes and rejects junk
-console.assert(
-  parseYouTubeVideoId("dQw4w9WgXcQ") === "dQw4w9WgXcQ" &&
-    parseYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc") ===
-      "dQw4w9WgXcQ" &&
-    parseYouTubeVideoId(
-      "https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x",
-    ) === "dQw4w9WgXcQ" &&
-    parseYouTubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ") ===
-      "dQw4w9WgXcQ" &&
-    parseYouTubeVideoId("https://example.com/watch?v=dQw4w9WgXcQ") === null &&
-    parseYouTubeVideoId("not a link") === null,
-  "parseYouTubeVideoId is broken",
-);

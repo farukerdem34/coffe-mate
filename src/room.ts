@@ -1,15 +1,18 @@
-import { authenticateRequest, authenticateToken } from "./auth";
-import { sendBreakMatchNotification } from "./notify";
+import { authenticateRequest, authenticateToken } from "./auth.ts";
+import { sendBreakMatchNotification } from "./notify.ts";
 import {
-  getBreakState,
+  applyStreakPaused,
+  applyToggleUserBreak,
+  applyUserUpdate,
+  createDefaultState,
   MAX_MESSAGE_LENGTH,
+  normalizeBreakState,
+  parseBreakState,
   parseYouTubeVideoId,
-  toggleUserBreak,
+  STATE_KEY,
   toStatusResponse,
-  updateStreakPaused,
-  updateUser,
-} from "./state";
-import { USER_STATUSES } from "./types";
+} from "./state.ts";
+import { USER_STATUSES } from "./types.ts";
 import type {
   BreakState,
   Env,
@@ -18,10 +21,12 @@ import type {
   ToggleResponse,
   UserExtras,
   UserId,
-} from "./types";
+} from "./types.ts";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const ROOM_ID = "break-room";
+export const WS_CLOSE_UNAUTHORIZED = 4001;
+export const WS_CLOSE_AUTH_TIMEOUT = 4008;
 
 export function roomStub(env: Env): DurableObjectStub {
   return env.BREAK_ROOM.get(env.BREAK_ROOM.idFromName(ROOM_ID));
@@ -50,22 +55,64 @@ interface StateMessage {
 }
 
 /**
- * Single-instance room: holds both users' WebSockets and serializes all
- * state mutations (KV read-modify-write races go through one object).
+ * Single-instance room: holds both users' WebSockets and persists state in
+ * Durable Object storage so concurrent mutations cannot overwrite each other.
  */
 export class BreakRoom {
   private clients = new Map<WebSocket, UserId>();
+  private state: BreakState | null = null;
+  private ctx: DurableObjectState;
+  private env: Env;
 
-  constructor(
-    private ctx: DurableObjectState,
-    private env: Env,
-  ) {}
+  constructor(ctx: DurableObjectState, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  private async getState(): Promise<BreakState> {
+    if (this.state) {
+      return this.state;
+    }
+
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (this.state) {
+        return;
+      }
+
+      const stored = await this.ctx.storage.get<unknown>(STATE_KEY);
+      if (stored !== undefined) {
+        this.state = normalizeBreakState(stored);
+        return;
+      }
+
+      // One-time migration from legacy COFFE_MATE_KV into strongly consistent DO storage.
+      if (this.env.COFFE_MATE_KV) {
+        const legacyRaw = await this.env.COFFE_MATE_KV.get(STATE_KEY);
+        if (legacyRaw !== null) {
+          const migrated = parseBreakState(legacyRaw);
+          await this.ctx.storage.put(STATE_KEY, migrated);
+          this.state = migrated;
+          return;
+        }
+      }
+
+      this.state = createDefaultState();
+    });
+
+    return this.state!;
+  }
+
+  private async commitState(next: BreakState): Promise<BreakState> {
+    this.state = next;
+    await this.ctx.storage.put(STATE_KEY, next);
+    return next;
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/ws") {
-      return this.handleWebSocket();
+      return this.handleWebSocket(request);
     }
 
     return this.handleApiRequest(request, url.pathname);
@@ -73,7 +120,11 @@ export class BreakRoom {
 
   // --- WebSocket: auth via first message, then pure broadcast channel ---
 
-  private handleWebSocket(): Response {
+  private handleWebSocket(request: Request): Response {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected WebSocket", { status: 426 });
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -82,7 +133,7 @@ export class BreakRoom {
     let authenticated = false;
     const authTimer = setTimeout(() => {
       if (!authenticated) {
-        server.close(1008, "auth timeout");
+        server.close(WS_CLOSE_AUTH_TIMEOUT, "auth timeout");
       }
     }, AUTH_TIMEOUT_MS);
 
@@ -110,7 +161,7 @@ export class BreakRoom {
       }
 
       if (!userId) {
-        server.close(1008, "unauthorized");
+        server.close(WS_CLOSE_UNAUTHORIZED, "unauthorized");
         return;
       }
 
@@ -118,7 +169,7 @@ export class BreakRoom {
       clearTimeout(authTimer);
       this.clients.set(server, userId);
 
-      const state = await getBreakState(this.env);
+      const state = await this.getState();
       this.sendState(server, userId, state, null, null);
     });
 
@@ -175,7 +226,7 @@ export class BreakRoom {
 
     if (pathname === "/api/status") {
       if (request.method === "GET") {
-        const state = await getBreakState(this.env);
+        const state = await this.getState();
         return jsonResponse(toStatusResponse(state, userId, this.env));
       }
 
@@ -185,7 +236,10 @@ export class BreakRoom {
           return extras;
         }
 
-        const state = await updateUser(this.env, userId, extras);
+        const current = await this.getState();
+        const state = await this.commitState(
+          applyUserUpdate(current, userId, extras),
+        );
         this.broadcast(state, null, userId);
         return jsonResponse(toStatusResponse(state, userId, this.env));
       }
@@ -202,7 +256,9 @@ export class BreakRoom {
         });
       }
 
-      const { state, action } = await toggleUserBreak(this.env, userId);
+      const current = await this.getState();
+      const { state: next, action } = applyToggleUserBreak(current, userId);
+      const state = await this.commitState(next);
       this.broadcast(state, action, userId);
 
       if (action === "matched") {
@@ -237,9 +293,9 @@ export class BreakRoom {
         return jsonResponse({ error: "Invalid paused flag" }, 400);
       }
 
-      const state = await updateStreakPaused(
-        this.env,
-        (body as { paused: boolean }).paused,
+      const current = await this.getState();
+      const state = await this.commitState(
+        applyStreakPaused(current, (body as { paused: boolean }).paused),
       );
       this.broadcast(state, null, userId);
       return jsonResponse(toStatusResponse(state, userId, this.env));

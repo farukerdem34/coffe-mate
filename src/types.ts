@@ -1,5 +1,6 @@
 export interface Env {
-  COFFE_MATE_KV: KVNamespace;
+  /** Legacy KV namespace kept optional for one-time migration into BreakRoom storage. */
+  COFFE_MATE_KV?: KVNamespace;
   ASSETS: Fetcher;
   BREAK_ROOM: DurableObjectNamespace;
   TOKEN_A?: string;
