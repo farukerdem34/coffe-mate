@@ -719,7 +719,7 @@ function buildMiniMonitor() {
   return monitor;
 }
 
-function metrobusLedTexture() {
+function metrobusLedTexture(label = "34AS SÖĞÜTLÜÇEŞME • YER YOK! • ") {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 64;
@@ -738,13 +738,20 @@ function metrobusLedTexture() {
   g.fillStyle = "#ffb01f";
   g.font = "bold 30px monospace";
   g.textBaseline = "middle";
-  g.fillText("34AS SÖĞÜTLÜÇEŞME • YER YOK! • ", 12, 34);
+  g.fillText(label, 12, 34);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
+}
+
+function metrobusBrake(t) {
+  const brakeCycle = t % 6.5;
+  return brakeCycle > 5.2 && brakeCycle < 5.95
+    ? Math.sin(((brakeCycle - 5.2) / 0.75) * Math.PI)
+    : 0;
 }
 
 function metrobusWindowTexture(kind) {
@@ -1053,13 +1060,13 @@ function buildIstanbulkart() {
   return card;
 }
 
-function buildMetrobus() {
+function buildMetrobus({ collab = false } = {}) {
   const group = new THREE.Group();
 
   // Scrolling Metrobüs dedicated lane strip underneath
   const { roadTex, alphaTex } = metrobusRoadTextures();
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.36, 2.6),
+    new THREE.PlaneGeometry(collab ? 1.56 : 1.36, collab ? 3.6 : 2.6),
     new THREE.MeshBasicMaterial({
       map: roadTex,
       alphaMap: alphaTex,
@@ -1069,7 +1076,7 @@ function buildMetrobus() {
     }),
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.012, -0.02);
+  road.position.set(0, 0.012, collab ? -0.14 : -0.02);
   group.add(road);
 
   const chassis = new THREE.Group();
@@ -1151,7 +1158,11 @@ function buildMetrobus() {
   ledBezel.position.set(0, 0.545, 0.922);
   frontSection.add(ledBezel);
 
-  const ledTex = metrobusLedTexture();
+  const ledTex = metrobusLedTexture(
+    collab
+      ? "34AS SÖĞÜTLÜÇEŞME • BİRLİKTE! • "
+      : "34AS SÖĞÜTLÜÇEŞME • YER YOK! • ",
+  );
   const ledScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.64, 0.072),
     new THREE.MeshStandardMaterial({
@@ -1251,33 +1262,55 @@ function buildMetrobus() {
   rearSection.position.set(0, 0, -0.26);
   chassis.add(rearSection);
 
+  const rearLen = collab ? 0.96 : 0.66;
+  const rearCenterZ = collab ? -0.50 : -0.36;
+  const rearBackZ = rearCenterZ - rearLen / 2;
+
   const rearBodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.84, 0.44, 0.08), {
-    depth: 0.66,
+    depth: rearLen,
     bevelEnabled: true,
     bevelThickness: 0.03,
     bevelSize: 0.022,
     bevelSegments: 4,
     curveSegments: 10,
   });
-  rearBodyGeo.translate(0, 0, -0.33);
+  rearBodyGeo.translate(0, 0, -rearLen / 2);
   const rearBody = new THREE.Mesh(rearBodyGeo, bodyMat);
-  rearBody.position.set(0, 0.38, -0.36);
+  rearBody.position.set(0, 0.38, rearCenterZ);
   rearSection.add(rearBody);
 
-  const rearYellowBand = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.11, 0.66), yellowMat);
-  rearYellowBand.position.set(0, 0.22, -0.36);
+  const rearYellowBand = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.11, rearLen), yellowMat);
+  rearYellowBand.position.set(0, 0.22, rearCenterZ);
   rearSection.add(rearYellowBand);
 
-  const rearStripe = new THREE.Mesh(new THREE.BoxGeometry(0.905, 0.024, 0.665), accentMat);
-  rearStripe.position.set(0, 0.285, -0.36);
+  const rearStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.905, 0.024, rearLen + 0.005),
+    accentMat,
+  );
+  rearStripe.position.set(0, 0.285, rearCenterZ);
   rearSection.add(rearStripe);
 
-  const rearSideWinGeo = new THREE.PlaneGeometry(0.58, 0.21);
+  const rearSideWinGeo = new THREE.PlaneGeometry(collab ? 0.86 : 0.58, 0.21);
   for (const s of [-1, 1]) {
     const win = new THREE.Mesh(rearSideWinGeo, sideGlassMat);
-    win.position.set(s * 0.452, 0.425, -0.36);
+    win.position.set(s * 0.452, 0.425, rearCenterZ);
     win.rotation.y = s * (Math.PI / 2);
     rearSection.add(win);
+  }
+
+  // Second rooftop grab rail for the rear co-rider in collaborated mode
+  if (collab) {
+    const rearRailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.34, 0.62, -0.10),
+      new THREE.Vector3(-0.34, 0.70, -0.10),
+      new THREE.Vector3(0.34, 0.70, -0.10),
+      new THREE.Vector3(0.34, 0.62, -0.10),
+    ]);
+    const rearRail = new THREE.Mesh(
+      new THREE.TubeGeometry(rearRailCurve, 20, 0.016, 8, false),
+      yellowMat,
+    );
+    rearSection.add(rearRail);
   }
 
   // Rear brake lights (flare bright red during "ani fren"!)
@@ -1291,45 +1324,49 @@ function buildMetrobus() {
   const brakeLights = [];
   for (const s of [-1, 1]) {
     const bl = new THREE.Mesh(brakeLightGeo, brakeLightMat);
-    bl.position.set(s * 0.30, 0.24, -0.725);
+    bl.position.set(s * 0.30, 0.24, rearBackZ - 0.035);
     rearSection.add(bl);
     brakeLights.push(bl);
   }
 
   // Exhaust pipe at rear-left
+  const rearExhaustZ = rearBackZ - 0.05;
   const exhaustPipe = new THREE.Mesh(
     new THREE.CylinderGeometry(0.026, 0.03, 0.12, 10),
     chromeMat,
   );
   exhaustPipe.rotation.x = Math.PI / 2;
-  exhaustPipe.position.set(-0.30, 0.14, -0.74);
+  exhaustPipe.position.set(-0.30, 0.14, rearExhaustZ);
   rearSection.add(exhaustPipe);
 
-  // Roof AC unit (Klima) on the rear section
+  // Roof AC unit (Klima) on the rear section (pushed back when co-rider sits on rear roof)
+  const acZ = collab ? -0.82 : -0.36;
+  const acDepth = collab ? 0.28 : 0.42;
   const acGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.54, 0.08, 0.025), {
-    depth: 0.42,
+    depth: acDepth,
     bevelEnabled: true,
     bevelThickness: 0.015,
     bevelSize: 0.015,
     bevelSegments: 3,
   });
-  acGeo.translate(0, 0, -0.21);
+  acGeo.translate(0, 0, -acDepth / 2);
   const acUnit = new THREE.Mesh(acGeo, bodyMat);
-  acUnit.position.set(0, 0.655, -0.36);
+  acUnit.position.set(0, 0.655, acZ);
   rearSection.add(acUnit);
 
   const ventMat = mat(0x3a404c, 0.8);
-  for (const dz of [-0.1, 0.0, 0.1]) {
+  for (const dz of collab ? [-0.06, 0.06] : [-0.1, 0.0, 0.1]) {
     const vent = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.045), ventMat);
-    vent.position.set(0, 0.708, -0.36 + dz);
+    vent.position.set(0, 0.708, acZ + dz);
     rearSection.add(vent);
   }
 
   // Wind-bent roof whip antenna
+  const antZ = rearBackZ + 0.11;
   const antCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.26, 0.63, -0.58),
-    new THREE.Vector3(-0.26, 0.80, -0.66),
-    new THREE.Vector3(-0.26, 0.88, -0.82),
+    new THREE.Vector3(-0.26, 0.63, antZ),
+    new THREE.Vector3(-0.26, 0.80, antZ - 0.08),
+    new THREE.Vector3(-0.26, 0.88, antZ - 0.24),
   ]);
   const antenna = new THREE.Mesh(
     new THREE.TubeGeometry(antCurve, 10, 0.008, 6, false),
@@ -1362,9 +1399,18 @@ function buildMetrobus() {
     marti.add(wing);
   }
   marti.add(martiBody, martiHead, martiBeak);
-  marti.position.set(0.16, 0.71, -0.34);
+  marti.position.set(0.16, 0.71, acZ + 0.02);
   marti.rotation.y = 0.25;
   rearSection.add(marti);
+
+  // Rooftop rider seat anchors (used in collaborated mode so riders inherit bus pitch & körük flex)
+  const frontSeat = new THREE.Object3D();
+  frontSeat.position.set(0, 0.60, 0.48);
+  frontSection.add(frontSeat);
+
+  const rearSeat = new THREE.Object3D();
+  rearSeat.position.set(0, 0.60, -0.44);
+  rearSection.add(rearSeat);
 
   // --- 6 Spinning Wheels (shared geometries) ---
   const tireGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.075, 18);
@@ -1378,7 +1424,7 @@ function buildMetrobus() {
   const wheelDefs = [
     { parent: frontSection, z: 0.64 },
     { parent: frontSection, z: 0.04 },
-    { parent: rearSection, z: -0.44 },
+    { parent: rearSection, z: collab ? -0.68 : -0.44 },
   ];
   for (const def of wheelDefs) {
     for (const s of [-1, 1]) {
@@ -1450,6 +1496,9 @@ function buildMetrobus() {
     chassis,
     rearSection,
     bellowsGroup,
+    frontSeat,
+    rearSeat,
+    rearExhaustZ,
     wheels,
     ledTex,
     roadTex,
@@ -1459,6 +1508,59 @@ function buildMetrobus() {
     windStreaks,
     marti,
   };
+}
+
+function animateMetrobus(mb, t, braking) {
+  // Engine rumble + road bounce + periodic comic "ani fren" nose-dive
+  const busBounceY = Math.sin(t * 15) * 0.01 + Math.sin(t * 6.3) * 0.018;
+  mb.chassis.position.y = busBounceY;
+  mb.chassis.rotation.x = braking * 0.085 + Math.sin(t * 6.3) * 0.014;
+  mb.chassis.rotation.z = Math.sin(t * 3.1) * 0.032;
+
+  // Articulated rear section & körük flexes smoothly behind
+  mb.rearSection.rotation.y = Math.sin(t * 2.4) * 0.065;
+  mb.rearSection.rotation.z = Math.sin(t * 3.1 - 0.6) * 0.035;
+  mb.bellowsGroup.rotation.y = mb.rearSection.rotation.y * 0.5;
+
+  // Brake lights flare bright red during sudden braking
+  mb.brakeLightMat.emissiveIntensity = 0.55 + braking * 2.6;
+
+  // Occasional wiper swipe
+  mb.wiper.rotation.z = 0.22 + Math.sin(t * 3.2) * 0.16;
+
+  // Fast-spinning wheels, scrolling LED route sign & scrolling Metrobüs lane
+  for (const wheel of mb.wheels) {
+    wheel.rotation.x = t * 14;
+  }
+  mb.ledTex.offset.x = (t * 0.16) % 1;
+  mb.roadTex.offset.y = -(t * 1.85) % 1;
+
+  // Comic exhaust puffs drifting backward & fading out
+  const exhaustStartZ = mb.rearExhaustZ - 0.06;
+  mb.exhaustPuffs.forEach((puff, i) => {
+    const phase = (t * 1.15 + i / mb.exhaustPuffs.length) % 1;
+    puff.position.set(
+      -0.30 - phase * 0.12 + Math.sin(t * 4 + i) * 0.025,
+      0.14 + phase * 0.28,
+      exhaustStartZ - phase * 0.52,
+    );
+    puff.scale.setScalar(0.55 + phase * 1.35);
+    puff.material.opacity = Math.sin(phase * Math.PI) * 0.55;
+  });
+
+  // Wind speed streaks zipping past the roof-riders
+  mb.windStreaks.forEach((streak) => {
+    const { x, y, phase: offset } = streak.userData;
+    const phase = (t * 1.6 + offset) % 1;
+    streak.position.set(x, y, 1.15 - phase * 2.55);
+    streak.material.opacity = Math.sin(phase * Math.PI) * 0.42;
+  });
+
+  // Perched Istanbul Martı bobs happily on the rear AC unit
+  mb.marti.position.y = 0.71 + Math.abs(Math.sin(t * 6.3 + 0.5)) * 0.022;
+  mb.marti.rotation.x = Math.sin(t * 6.3) * 0.08 + braking * 0.18;
+
+  return busBounceY;
 }
 
 function buildFigure(kind) {
@@ -2402,11 +2504,7 @@ const ANIMATORS = {
   },
   metrobus(_fig, t, pose) {
     // Periodic comic "ani fren" (sudden Metrobüs brake) every 6.5s
-    const brakeCycle = t % 6.5;
-    const braking =
-      brakeCycle > 5.2 && brakeCycle < 5.95
-        ? Math.sin(((brakeCycle - 5.2) / 0.75) * Math.PI)
-        : 0;
+    const braking = metrobusBrake(t);
 
     // Left arm proudly flashes İstanbulkart in the wind; right arm grips the roof rail
     pose.armLx = -1.35 + Math.sin(t * 4.5) * 0.14 - braking * 0.35;
@@ -2646,6 +2744,7 @@ export function createFigureScene(canvas) {
     transparent: true,
     depthWrite: false,
   });
+  const shadowBlobs = [];
   for (const [id, x, rotY] of [
     ["userA", -1.16, 0.16],
     ["userB", 1.16, -0.16],
@@ -2660,6 +2759,36 @@ export function createFigureScene(canvas) {
     blob.rotation.x = -Math.PI / 2;
     blob.position.set(x, 0.008, 0.12);
     scene.add(blob);
+    shadowBlobs.push(blob);
+  }
+
+  // Shared collaborated Metrobüs when both users are on "metrobus"
+  const sharedMetrobus = buildMetrobus({ collab: true });
+  sharedMetrobus.group.position.set(0.12, 0, 0.04);
+  sharedMetrobus.group.rotation.y = 1.16;
+  sharedMetrobus.group.scale.setScalar(0.001);
+  sharedMetrobus.group.visible = false;
+  scene.add(sharedMetrobus.group);
+
+  let sharedBusScale = 0;
+  const collabFrontSeatPos = new THREE.Vector3();
+  const collabRearSeatPos = new THREE.Vector3();
+
+  function isCollabMetrobus() {
+    return figures.userA.status === "metrobus" && figures.userB.status === "metrobus";
+  }
+
+  function syncMetrobusProps() {
+    const collab = isCollabMetrobus();
+    for (const figure of Object.values(figures)) {
+      applyStatusProps(figure);
+      if (collab && figure.props.metrobus) {
+        figure.props.metrobus.visible = false;
+      }
+    }
+    for (const blob of shadowBlobs) {
+      blob.visible = !collab;
+    }
   }
 
   const miya = buildMiya();
@@ -2686,9 +2815,27 @@ export function createFigureScene(canvas) {
   const timer = new THREE.Timer();
   timer.connect(document);
 
-  function tickFigure(id, figure, t, elapsed, delta) {
+  function tickFigure(id, figure, t, elapsed, delta, collabSeatPos) {
     const pose = { ...REST_POSE };
     (ANIMATORS[figure.status] || ANIMATORS.working)(figure, t, pose);
+
+    const onMetrobus = figure.status === "metrobus";
+    const inCollabMetrobus = Boolean(collabSeatPos);
+    const braking = onMetrobus ? metrobusBrake(t) : 0;
+
+    // Collaborated two-rider Metrobüs choreography: synchronized braking + İstanbulkart cheer
+    if (inCollabMetrobus) {
+      const cheer = Math.pow(Math.max(0, Math.sin(t * 1.65)), 2);
+      const isFrontRider = id === "userB";
+      pose.armLx = -1.45 - cheer * 0.52 + Math.sin(t * 5.2 + (isFrontRider ? 0 : 0.6)) * 0.16 - braking * 0.32;
+      pose.armLz = (isFrontRider ? -0.38 : -0.52) - cheer * 0.18;
+      pose.armRx = -0.72 + Math.sin(t * 6.3) * 0.04;
+      pose.armRz = 0.24;
+      pose.leanX = -0.05 + braking * 0.30 + Math.sin(t * 6.3) * 0.022;
+      pose.leanZ = Math.sin(t * 3.1) * 0.065 + (isFrontRider ? -cheer * 0.06 : cheer * 0.06);
+      pose.headX = -0.04 + braking * 0.18 - cheer * 0.06;
+      pose.headZ = (isFrontRider ? -0.10 : 0.10) * cheer + Math.sin(t * 3.1 + 0.4) * 0.05;
+    }
 
     const celebrating = elapsed < figure.celebrateUntil;
     const isDancing = dancing && !REDUCED_MOTION && !celebrating;
@@ -2794,63 +2941,11 @@ export function createFigureScene(canvas) {
       figure.controller.rotation.z = Math.sin(t * 10) * 0.05;
     }
 
-    const onMetrobus = figure.status === "metrobus";
     let busBounceY = 0;
     if (onMetrobus) {
-      const mb = figure.metrobus;
-      const brakeCycle = t % 6.5;
-      const braking =
-        brakeCycle > 5.2 && brakeCycle < 5.95
-          ? Math.sin(((brakeCycle - 5.2) / 0.75) * Math.PI)
-          : 0;
-
-      // Engine rumble + road bounce + periodic comic "ani fren" nose-dive
-      busBounceY = Math.sin(t * 15) * 0.01 + Math.sin(t * 6.3) * 0.018;
-      mb.chassis.position.y = busBounceY;
-      mb.chassis.rotation.x = braking * 0.085 + Math.sin(t * 6.3) * 0.014;
-      mb.chassis.rotation.z = Math.sin(t * 3.1) * 0.032;
-
-      // Articulated rear section & körük flexes smoothly behind
-      mb.rearSection.rotation.y = Math.sin(t * 2.4) * 0.065;
-      mb.rearSection.rotation.z = Math.sin(t * 3.1 - 0.6) * 0.035;
-      mb.bellowsGroup.rotation.y = mb.rearSection.rotation.y * 0.5;
-
-      // Brake lights flare bright red during sudden braking
-      mb.brakeLightMat.emissiveIntensity = 0.55 + braking * 2.6;
-
-      // Occasional wiper swipe
-      mb.wiper.rotation.z = 0.22 + Math.sin(t * 3.2) * 0.16;
-
-      // Fast-spinning wheels, scrolling LED route sign & scrolling Metrobüs lane
-      for (const wheel of mb.wheels) {
-        wheel.rotation.x = t * 14;
+      if (!inCollabMetrobus) {
+        busBounceY = animateMetrobus(figure.metrobus, t, braking);
       }
-      mb.ledTex.offset.x = (t * 0.16) % 1;
-      mb.roadTex.offset.y = -(t * 1.85) % 1;
-
-      // Comic exhaust puffs drifting backward & fading out
-      mb.exhaustPuffs.forEach((puff, i) => {
-        const phase = (t * 1.15 + i / mb.exhaustPuffs.length) % 1;
-        puff.position.set(
-          -0.30 - phase * 0.12 + Math.sin(t * 4 + i) * 0.025,
-          0.14 + phase * 0.28,
-          -0.80 - phase * 0.52,
-        );
-        puff.scale.setScalar(0.55 + phase * 1.35);
-        puff.material.opacity = Math.sin(phase * Math.PI) * 0.55;
-      });
-
-      // Wind speed streaks zipping past the roof-rider
-      mb.windStreaks.forEach((streak) => {
-        const { x, y, phase: offset } = streak.userData;
-        const phase = (t * 1.6 + offset) % 1;
-        streak.position.set(x, y, 1.15 - phase * 2.35);
-        streak.material.opacity = Math.sin(phase * Math.PI) * 0.42;
-      });
-
-      // Perched Istanbul Martı bobs happily on the rear AC unit
-      mb.marti.position.y = 0.71 + Math.abs(Math.sin(t * 6.3 + 0.5)) * 0.022;
-      mb.marti.rotation.x = Math.sin(t * 6.3) * 0.08 + braking * 0.18;
 
       // Character's scarf tail whips backward in the E-5 breeze
       const baseRot = figure.tailGroup.userData.baseRot;
@@ -2887,11 +2982,11 @@ export function createFigureScene(canvas) {
       );
     }
 
-    // Seat character smoothly onto the Metrobüs roof (or back to ground)
-    // Scale the whole bus + rider assembly down slightly so the character & speech bubble stay framed cleanly.
+    // Seat character smoothly onto the Metrobüs roof (solo or shared) or back to ground
+    const targetScale = inCollabMetrobus ? 0.78 : onMetrobus ? 0.8 : 1;
     const nextScale = THREE.MathUtils.damp(
       figure.root.scale.x,
-      onMetrobus ? 0.8 : 1,
+      targetScale,
       8,
       delta,
     );
@@ -2899,13 +2994,13 @@ export function createFigureScene(canvas) {
 
     figure.lean.position.y = THREE.MathUtils.damp(
       figure.lean.position.y,
-      onMetrobus ? 0.59 + busBounceY : 0,
+      onMetrobus && !inCollabMetrobus ? 0.59 + busBounceY : 0,
       8,
       delta,
     );
     figure.lean.position.z = THREE.MathUtils.damp(
       figure.lean.position.z,
-      onMetrobus ? 0.16 : 0,
+      onMetrobus && !inCollabMetrobus ? 0.16 : 0,
       8,
       delta,
     );
@@ -2937,17 +3032,25 @@ export function createFigureScene(canvas) {
         .multiply(camera.quaternion);
     }
 
-    const targetRotY = onMetrobus
-      ? figure.baseRotY >= 0
-        ? 0.50
-        : -0.50
-      : figure.baseRotY;
+    const targetRotY = inCollabMetrobus
+      ? id === "userA"
+        ? 0.92
+        : 0.78
+      : onMetrobus
+        ? figure.baseRotY >= 0
+          ? 0.50
+          : -0.50
+        : figure.baseRotY;
+
+    const targetPosX = inCollabMetrobus ? collabSeatPos.x : figure.baseX;
+    const targetPosY = inCollabMetrobus ? collabSeatPos.y : 0;
+    const targetPosZ = inCollabMetrobus ? collabSeatPos.z : 0;
 
     if (celebrating) {
-      figure.root.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.28;
+      figure.root.position.y = targetPosY + Math.abs(Math.sin(elapsed * 9)) * 0.28;
       figure.root.rotation.y += Math.sin(elapsed * 5) * 0.004;
     } else if (isDancing) {
-      figure.root.position.y = Math.abs(Math.sin(beat)) * 0.11;
+      figure.root.position.y = targetPosY + Math.abs(Math.sin(beat)) * 0.11;
       figure.root.rotation.y = THREE.MathUtils.damp(
         figure.root.rotation.y,
         targetRotY + Math.sin(beat * 0.5) * 0.14,
@@ -2955,19 +3058,20 @@ export function createFigureScene(canvas) {
         delta,
       );
     } else {
-      figure.root.position.y = THREE.MathUtils.damp(figure.root.position.y, 0, 6, delta);
+      figure.root.position.y = THREE.MathUtils.damp(figure.root.position.y, targetPosY, 10, delta);
       figure.root.rotation.y = THREE.MathUtils.damp(figure.root.rotation.y, targetRotY, 6, delta);
     }
 
     if (miyaStart >= 0 && !REDUCED_MOTION) {
       const seed = figure.blinkSeed;
-      figure.root.position.x = figure.baseX + Math.sin(elapsed * 55 + seed) * 0.045;
+      figure.root.position.x = targetPosX + Math.sin(elapsed * 55 + seed) * 0.045;
       figure.root.position.y += Math.cos(elapsed * 62 + seed) * 0.03;
       figure.root.rotation.z = Math.sin(elapsed * 48 + seed) * 0.045;
     } else {
-      figure.root.position.x = THREE.MathUtils.damp(figure.root.position.x, figure.baseX, 10, delta);
+      figure.root.position.x = THREE.MathUtils.damp(figure.root.position.x, targetPosX, 10, delta);
       figure.root.rotation.z = THREE.MathUtils.damp(figure.root.rotation.z, 0, 10, delta);
     }
+    figure.root.position.z = THREE.MathUtils.damp(figure.root.position.z, targetPosZ, 10, delta);
   }
 
   function tickMiya(elapsed) {
@@ -3002,8 +3106,31 @@ export function createFigureScene(canvas) {
     const delta = timer.getDelta();
     const elapsed = timer.getElapsed();
     const t = REDUCED_MOTION ? 0 : elapsed;
+
+    const collab = isCollabMetrobus();
+    const targetBusScale = collab ? 1.04 : 0;
+    sharedBusScale = REDUCED_MOTION
+      ? targetBusScale
+      : THREE.MathUtils.damp(sharedBusScale, targetBusScale, 8, delta);
+    if (sharedBusScale > 0.01) {
+      sharedMetrobus.group.visible = true;
+      sharedMetrobus.group.scale.setScalar(sharedBusScale);
+      sharedMetrobus.group.position.x = 0.12 + Math.sin(t * 1.4) * 0.05;
+      animateMetrobus(sharedMetrobus, t, metrobusBrake(t));
+      sharedMetrobus.group.updateMatrixWorld(true);
+      sharedMetrobus.frontSeat.getWorldPosition(collabFrontSeatPos);
+      sharedMetrobus.rearSeat.getWorldPosition(collabRearSeatPos);
+    } else {
+      sharedMetrobus.group.visible = false;
+    }
+
     for (const [id, figure] of Object.entries(figures)) {
-      tickFigure(id, figure, t, elapsed, delta);
+      const seatPos = collab
+        ? id === "userA"
+          ? collabRearSeatPos
+          : collabFrontSeatPos
+        : null;
+      tickFigure(id, figure, t, elapsed, delta, seatPos);
     }
     tickMiya(elapsed);
     weatherSystem.update(elapsed, delta);
@@ -3015,7 +3142,7 @@ export function createFigureScene(canvas) {
       const figure = figures[userId];
       if (!figure) return;
       figure.status = USER_STATUSES.includes(status) ? status : "working";
-      applyStatusProps(figure);
+      syncMetrobusProps();
     },
     setReady(userId, ready) {
       const figure = figures[userId];
