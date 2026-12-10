@@ -1,0 +1,277 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { authenticateRequest, authenticateToken } from "../src/auth.ts";
+import {
+  computeEffectiveStreak,
+  countMissedWorkdays,
+  createDefaultGamification,
+  recordMatch,
+  resolveLevel,
+  setStreakPaused,
+} from "../src/gamification.ts";
+import {
+  applyToggleUserBreak,
+  applyUserUpdate,
+  createDefaultState,
+  parseBreakState,
+  parseYouTubeVideoId,
+} from "../src/state.ts";
+import { BreakRoom } from "../src/room.ts";
+import type { Env } from "../src/types.ts";
+
+// Cloudflare Workers exposes crypto.subtle.timingSafeEqual; polyfill in Node for tests.
+if (typeof (crypto.subtle as unknown as Record<string, unknown>).timingSafeEqual !== "function") {
+  const { timingSafeEqual } = await import("node:crypto");
+  (crypto.subtle as unknown as Record<string, unknown>).timingSafeEqual = (
+    a: ArrayBuffer,
+    b: ArrayBuffer,
+  ) => timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
+}
+
+function makeEnv(overrides: Partial<Env> = {}): Env {
+  return {
+    ASSETS: { fetch: async () => new Response("ok") } as unknown as Fetcher,
+    BREAK_ROOM: {} as unknown as DurableObjectNamespace,
+    TOKEN_A: "secret-token-a",
+    TOKEN_B: "secret-token-b",
+    NAME_A: "Ömer",
+    NAME_B: "Sevgi",
+    ...overrides,
+  };
+}
+
+function makeMockDOState(initial: Record<string, unknown> = {}) {
+  const store = new Map<string, unknown>(Object.entries(initial));
+  const ctx = {
+    storage: {
+      async get<T>(key: string): Promise<T | undefined> {
+        return store.get(key) as T | undefined;
+      },
+      async put(key: string, value: unknown): Promise<void> {
+        store.set(key, structuredClone(value));
+      },
+    },
+    async blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T> {
+      return fn();
+    },
+    waitUntil(_promise: Promise<unknown>): void {},
+  };
+  return { ctx: ctx as unknown as DurableObjectState, store };
+}
+
+test("auth: authenticates valid tokens and rejects invalid/missing ones", async () => {
+  const env = makeEnv();
+  assert.equal(await authenticateToken("secret-token-a", env), "userA");
+  assert.equal(await authenticateToken("secret-token-b", env), "userB");
+  assert.equal(await authenticateToken("wrong-token", env), null);
+  assert.equal(await authenticateToken("", env), null);
+
+  const reqOk = new Request("https://example.com/api/status", {
+    headers: { Authorization: "Bearer secret-token-a" },
+  });
+  const reqBad = new Request("https://example.com/api/status", {
+    headers: { Authorization: "Bearer nope" },
+  });
+  const reqNone = new Request("https://example.com/api/status");
+
+  assert.equal(await authenticateRequest(reqOk, env), "userA");
+  assert.equal(await authenticateRequest(reqBad, env), null);
+  assert.equal(await authenticateRequest(reqNone, env), null);
+});
+
+test("state: two-key toggle arm -> cancel -> arm -> match resets both users", () => {
+  const t1 = Date.UTC(2026, 11, 11, 7, 30);
+  const s0 = createDefaultState();
+
+  const r1 = applyToggleUserBreak(s0, "userA", t1);
+  assert.equal(r1.action, "armed");
+  assert.equal(r1.state.users.userA.ready, true);
+  assert.equal(r1.state.users.userA.since, t1);
+  assert.equal(r1.state.users.userB.ready, false);
+
+  const r2 = applyToggleUserBreak(r1.state, "userA", t1 + 1000);
+  assert.equal(r2.action, "cancelled");
+  assert.equal(r2.state.users.userA.ready, false);
+  assert.equal(r2.state.users.userA.since, null);
+
+  const r3 = applyToggleUserBreak(r2.state, "userA", t1 + 2000);
+  const r4 = applyToggleUserBreak(r3.state, "userB", t1 + 30_000);
+  assert.equal(r4.action, "matched");
+  assert.equal(r4.state.users.userA.ready, false);
+  assert.equal(r4.state.users.userB.ready, false);
+  assert.equal(r4.state.lastMatchAt, t1 + 30_000);
+  assert.equal(r4.state.gamification.totalMatches, 1);
+  assert.equal(r4.state.gamification.xp, 15);
+});
+
+test("state: parseYouTubeVideoId and parseBreakState sanitize inputs", () => {
+  assert.equal(parseYouTubeVideoId("dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(
+    parseYouTubeVideoId("https://youtu.be/dQw4w9WgXcQ?si=abc"),
+    "dQw4w9WgXcQ",
+  );
+  assert.equal(
+    parseYouTubeVideoId("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x"),
+    "dQw4w9WgXcQ",
+  );
+  assert.equal(
+    parseYouTubeVideoId("https://www.youtube.com/embed/dQw4w9WgXcQ"),
+    "dQw4w9WgXcQ",
+  );
+  assert.equal(
+    parseYouTubeVideoId("https://example.com/watch?v=dQw4w9WgXcQ"),
+    null,
+  );
+  assert.equal(parseYouTubeVideoId("not a link"), null);
+
+  const recovered = parseBreakState(
+    JSON.stringify({
+      users: {
+        userA: { ready: true, since: 123, status: "bogus", music: "bad" },
+        userB: { ready: false, since: null, status: "coffee" },
+      },
+      lastMatchAt: null,
+    }),
+  );
+  assert.equal(recovered.users.userA.status, "working");
+  assert.equal(recovered.users.userA.music, "");
+  assert.equal(recovered.users.userB.status, "coffee");
+});
+
+test("gamification: weekend continuity, cooldown, badges, and endowed progress", () => {
+  assert.equal(countMissedWorkdays("2026-12-11", "2026-12-14"), 0);
+  assert.equal(countMissedWorkdays("2026-12-10", "2026-12-14"), 1);
+  assert.equal(resolveLevel(0).levelProgressPct, 20);
+
+  const friMorning = Date.UTC(2026, 11, 11, 7, 30); // 10:30 Istanbul (Fri)
+  const s1 = recordMatch(createDefaultGamification(), {
+    now: friMorning,
+    armedSince: friMorning - 60_000,
+    hasMusic: true,
+  });
+  assert.equal(s1.xp, 15);
+  assert.equal(s1.currentStreak, 1);
+  assert.ok(s1.badges.some((b) => b.id === "first_match"));
+  assert.ok(s1.badges.some((b) => b.id === "morning_brew"));
+  assert.ok(s1.badges.some((b) => b.id === "quick_sync"));
+  assert.ok(s1.badges.some((b) => b.id === "music_break"));
+
+  // Cooldown ignores repeat match 5 minutes later
+  const sCooldown = recordMatch(s1, {
+    now: friMorning + 5 * 60_000,
+    armedSince: null,
+    hasMusic: false,
+  });
+  assert.equal(sCooldown.totalMatches, 1);
+  assert.equal(sCooldown.xp, 15);
+
+  // Fri -> Mon increments streak and resets weekly count
+  const monAfternoon = Date.UTC(2026, 11, 14, 12, 0);
+  const s2 = recordMatch(s1, {
+    now: monAfternoon,
+    armedSince: null,
+    hasMusic: false,
+  });
+  assert.equal(s2.currentStreak, 2);
+  assert.equal(s2.weeklyCount, 1);
+  assert.equal(s2.xp, 35);
+});
+
+test("gamification: pause does not resurrect dead streak; resume preserves paused streak", () => {
+  const fri = Date.UTC(2026, 11, 11, 9, 0); // Fri
+  const mon = Date.UTC(2026, 11, 14, 9, 0); // Mon
+  const twoWeeksLater = Date.UTC(2026, 11, 28, 9, 0); // Mon 2 weeks later
+
+  const s1 = recordMatch(createDefaultGamification(), {
+    now: fri,
+    armedSince: null,
+    hasMusic: false,
+  });
+  const s2 = recordMatch(s1, {
+    now: mon,
+    armedSince: null,
+    hasMusic: false,
+  });
+  assert.equal(s2.currentStreak, 2);
+
+  // Case A: streak already expired before pausing -> pausing must NOT resurrect it
+  assert.equal(computeEffectiveStreak(s2, twoWeeksLater), 0);
+  const pausedAfterExpiry = setStreakPaused(s2, true, twoWeeksLater);
+  assert.equal(pausedAfterExpiry.currentStreak, 0);
+  assert.equal(computeEffectiveStreak(pausedAfterExpiry, twoWeeksLater), 0);
+
+  // Case B: paused while active, then resumed after vacation -> streak stays alive
+  const pausedWhileActive = setStreakPaused(s2, true, mon + 60_000);
+  assert.equal(computeEffectiveStreak(pausedWhileActive, twoWeeksLater), 2);
+  const resumed = setStreakPaused(pausedWhileActive, false, twoWeeksLater);
+  assert.equal(computeEffectiveStreak(resumed, twoWeeksLater), 2);
+  assert.equal(resumed.dailyCount, 0);
+});
+
+test("room: plain HTTP /ws returns 426 and concurrent updates do not overwrite each other", async () => {
+  const { ctx } = makeMockDOState();
+  const env = makeEnv();
+  const room = new BreakRoom(ctx, env);
+
+  // Plain HTTP request to /ws should return 426 Upgrade Required
+  const wsRes = await room.fetch(new Request("https://example.com/ws"));
+  assert.equal(wsRes.status, 426);
+
+  // Concurrent status update (userA) + break toggle (userB) must both persist
+  const [resA, resB] = await Promise.all([
+    room.fetch(
+      new Request("https://example.com/api/status", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer secret-token-a",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "coffee" }),
+      }),
+    ),
+    room.fetch(
+      new Request("https://example.com/api/toggle", {
+        method: "POST",
+        headers: { Authorization: "Bearer secret-token-b" },
+      }),
+    ),
+  ]);
+  assert.equal(resA.status, 200);
+  assert.equal(resB.status, 200);
+
+  const statusRes = await room.fetch(
+    new Request("https://example.com/api/status", {
+      headers: { Authorization: "Bearer secret-token-a" },
+    }),
+  );
+  const body = (await statusRes.json()) as {
+    me: { status: string; ready: boolean };
+    partner: { ready: boolean };
+  };
+  assert.equal(body.me.status, "coffee");
+  assert.equal(body.partner.ready, true);
+});
+
+test("room: migrates legacy state from COFFE_MATE_KV on first load", async () => {
+  const legacy = applyUserUpdate(createDefaultState(), "userA", {
+    status: "reading",
+    message: "hello",
+  });
+  const { ctx, store } = makeMockDOState();
+  const env = makeEnv({
+    COFFE_MATE_KV: {
+      get: async () => JSON.stringify(legacy),
+    } as unknown as KVNamespace,
+  });
+
+  const room = new BreakRoom(ctx, env);
+  const res = await room.fetch(
+    new Request("https://example.com/api/status", {
+      headers: { Authorization: "Bearer secret-token-a" },
+    }),
+  );
+  const body = (await res.json()) as { me: { status: string; message: string } };
+  assert.equal(body.me.status, "reading");
+  assert.equal(body.me.message, "hello");
+  assert.ok(store.has("break_state"));
+});
