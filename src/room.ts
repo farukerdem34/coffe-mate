@@ -6,6 +6,7 @@ import {
   parseYouTubeVideoId,
   toggleUserBreak,
   toStatusResponse,
+  updateStreakPaused,
   updateUser,
 } from "./state";
 import { USER_STATUSES } from "./types";
@@ -212,6 +213,36 @@ export class BreakRoom {
         ...toStatusResponse(state, userId, this.env),
         action,
       } satisfies ToggleResponse);
+    }
+
+    if (pathname === "/api/gamification/freeze") {
+      if (request.method !== "POST") {
+        return jsonResponse({ error: "Method Not Allowed" }, 405, {
+          Allow: "POST",
+        });
+      }
+
+      let body: unknown;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: "Bad Request" }, 400);
+      }
+
+      if (
+        typeof body !== "object" ||
+        body === null ||
+        typeof (body as Record<string, unknown>).paused !== "boolean"
+      ) {
+        return jsonResponse({ error: "Invalid paused flag" }, 400);
+      }
+
+      const state = await updateStreakPaused(
+        this.env,
+        (body as { paused: boolean }).paused,
+      );
+      this.broadcast(state, null, userId);
+      return jsonResponse(toStatusResponse(state, userId, this.env));
     }
 
     return jsonResponse({ error: "Not Found" }, 404);
