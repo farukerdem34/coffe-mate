@@ -716,26 +716,746 @@ function buildMiniMonitor() {
   return monitor;
 }
 
-function buildMetrobusStrap() {
+function metrobusLedTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 64;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#14110f";
+  g.fillRect(0, 0, 512, 64);
+
+  // Subtle LED matrix grid
+  g.fillStyle = "rgba(255, 168, 24, 0.08)";
+  for (let x = 0; x < 512; x += 6) {
+    for (let y = 0; y < 64; y += 6) {
+      g.fillRect(x, y, 4, 4);
+    }
+  }
+
+  g.fillStyle = "#ffb01f";
+  g.font = "bold 30px monospace";
+  g.textBaseline = "middle";
+  g.fillText("34AS SÖĞÜTLÜÇEŞME • YER YOK! • ", 12, 34);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function metrobusWindowTexture(kind) {
+  const canvas = document.createElement("canvas");
+  canvas.width = kind === "front" ? 256 : 512;
+  canvas.height = 128;
+  const g = canvas.getContext("2d");
+
+  // Tinted bus glass gradient
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, "#1c2636");
+  grad.addColorStop(1, "#2a394e");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Hanging yellow interior straps in the background
+  g.strokeStyle = "rgba(244, 180, 26, 0.65)";
+  g.lineWidth = 4;
+  const strapCount = kind === "front" ? 3 : 7;
+  for (let i = 0; i < strapCount; i++) {
+    const sx = (canvas.width / (strapCount + 1)) * (i + 1);
+    g.beginPath();
+    g.moveTo(sx, 0);
+    g.lineTo(sx, 24);
+    g.stroke();
+    g.beginPath();
+    g.arc(sx, 31, 7, 0, Math.PI * 2);
+    g.stroke();
+  }
+
+  // Helper to draw a hilariously squished passenger pressed against the glass
+  const drawSquishedFace = (x, y, r, skin, expr, hasCap = false) => {
+    // Little shoulders
+    g.fillStyle = "rgba(32, 38, 52, 0.85)";
+    g.beginPath();
+    g.arc(x, y + r * 1.45, r * 1.15, Math.PI, 0);
+    g.fill();
+
+    // Squished head pressed flat on window
+    g.fillStyle = skin;
+    g.beginPath();
+    g.ellipse(x, y, r * 1.08, r * 0.96, 0, 0, Math.PI * 2);
+    g.fill();
+
+    if (hasCap) {
+      g.fillStyle = "#222938";
+      g.beginPath();
+      g.arc(x, y - r * 0.3, r * 1.05, Math.PI, 0);
+      g.fill();
+      g.fillRect(x - r * 1.1, y - r * 0.35, r * 2.2, 6);
+    }
+
+    // Squished facial expression
+    g.strokeStyle = "#221d24";
+    g.fillStyle = "#221d24";
+    g.lineWidth = 3;
+    g.lineCap = "round";
+    if (expr === "dizzy") {
+      // > < eyes + wavy mouth
+      g.beginPath();
+      g.moveTo(x - 10, y - 5);
+      g.lineTo(x - 4, y - 1);
+      g.lineTo(x - 10, y + 3);
+      g.moveTo(x + 10, y - 5);
+      g.lineTo(x + 4, y - 1);
+      g.lineTo(x + 10, y + 3);
+      g.stroke();
+      g.beginPath();
+      g.arc(x, y + 9, 4, 0, Math.PI * 2);
+      g.stroke();
+    } else if (expr === "wide") {
+      // O_O wide shocked eyes
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.arc(x - 8, y - 2, 5.5, 0, Math.PI * 2);
+      g.arc(x + 8, y - 2, 5.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#1c1a22";
+      g.beginPath();
+      g.arc(x - 8, y - 2, 2.2, 0, Math.PI * 2);
+      g.arc(x + 8, y - 2, 2.2, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.ellipse(x, y + 10, 5, 3, 0, 0, Math.PI * 2);
+      g.fill();
+    } else if (expr === "driver") {
+      // Determined brows + steering wheel
+      g.beginPath();
+      g.moveTo(x - 12, y - 7);
+      g.lineTo(x - 3, y - 4);
+      g.moveTo(x + 12, y - 7);
+      g.lineTo(x + 3, y - 4);
+      g.stroke();
+      g.beginPath();
+      g.arc(x - 7, y, 2.6, 0, Math.PI * 2);
+      g.arc(x + 7, y, 2.6, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(x - 6, y + 10);
+      g.lineTo(x + 6, y + 10);
+      g.stroke();
+      // Steering wheel arc
+      g.strokeStyle = "#12151c";
+      g.lineWidth = 6;
+      g.beginPath();
+      g.arc(x, y + 36, 20, Math.PI * 1.1, Math.PI * 1.9);
+      g.stroke();
+    } else {
+      // Squished cheek press
+      g.beginPath();
+      g.arc(x - 7, y - 2, 2.5, 0, Math.PI * 2);
+      g.arc(x + 7, y - 2, 2.5, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(x - 5, y + 8);
+      g.quadraticCurveTo(x, y + 5, x + 5, y + 8);
+      g.stroke();
+    }
+
+    // Little flat palm pressed against the glass
+    if (!hasCap) {
+      g.fillStyle = skin;
+      g.beginPath();
+      g.ellipse(x + r * 0.95, y + r * 0.45, 7, 9, 0.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+
+  if (kind === "front") {
+    // Determined IETT driver on left, two squished commuters by the door on right
+    drawSquishedFace(74, 72, 24, "#f0d4bc", "driver", true);
+    drawSquishedFace(156, 74, 21, "#f3dfd0", "wide");
+    drawSquishedFace(208, 78, 20, "#e6c3a8", "dizzy");
+  } else {
+    // Packed side window: commuters squeezed shoulder-to-shoulder
+    const crowd = [
+      [52, 74, 22, "#f3dfd0", "dizzy"],
+      [112, 70, 23, "#e6c2a5", "wide"],
+      [172, 76, 21, "#f5e2d2", "flat"],
+      [234, 72, 23, "#deb496", "dizzy"],
+      [296, 75, 22, "#f2d8c2", "wide"],
+      [356, 71, 22, "#e8c4a8", "flat"],
+      [418, 76, 21, "#f4e1d1", "dizzy"],
+      [470, 73, 21, "#e2bc9f", "wide"],
+    ];
+    for (const [cx, cy, cr, skin, expr] of crowd) {
+      drawSquishedFace(cx, cy, cr, skin, expr);
+    }
+  }
+
+  // Diagonal glossy glass reflection streaks
+  g.fillStyle = "rgba(255, 255, 255, 0.12)";
+  for (let x = -40; x < canvas.width; x += 110) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + 28, 0);
+    g.lineTo(x - 16, 128);
+    g.lineTo(x - 44, 128);
+    g.closePath();
+    g.fill();
+  }
+
+  // Window pillar dividers
+  if (kind === "side") {
+    g.fillStyle = "#191e28";
+    g.fillRect(162, 0, 10, 128);
+    g.fillRect(336, 0, 10, 128);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function metrobusPlateTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#f4f6f9";
+  g.fillRect(0, 0, 256, 64);
+  g.fillStyle = "#1652b8";
+  g.fillRect(0, 0, 36, 64);
+  g.fillStyle = "#ffffff";
+  g.font = "bold 18px sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("TR", 18, 42);
+  g.fillStyle = "#17191f";
+  g.font = "bold 34px monospace";
+  g.fillText("34 İBB 034", 146, 35);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function metrobusRoadTextures() {
+  const roadCanvas = document.createElement("canvas");
+  roadCanvas.width = 256;
+  roadCanvas.height = 256;
+  const g = roadCanvas.getContext("2d");
+
+  // Asphalt base
+  g.fillStyle = "#2b2f3a";
+  g.fillRect(0, 0, 256, 256);
+
+  // Subtle asphalt grain
+  g.fillStyle = "rgba(255,255,255,0.04)";
+  for (let i = 0; i < 180; i++) {
+    g.fillRect((i * 73) % 256, (i * 41) % 256, 3, 3);
+  }
+
+  // Yellow Metrobüs dedicated lane edge lines
+  g.fillStyle = "#f5be2e";
+  g.fillRect(14, 0, 8, 256);
+  g.fillRect(234, 0, 8, 256);
+
+  // Scrolling dashed center lane markings
+  g.fillStyle = "#e6ebf4";
+  g.fillRect(122, 16, 12, 88);
+  g.fillRect(122, 144, 12, 88);
+
+  const roadTex = new THREE.CanvasTexture(roadCanvas);
+  roadTex.colorSpace = THREE.SRGBColorSpace;
+  roadTex.wrapS = THREE.ClampToEdgeWrapping;
+  roadTex.wrapT = THREE.RepeatWrapping;
+  roadTex.repeat.set(1, 2.2);
+
+  // Static soft edge alpha mask so the road fades cleanly into the transparent stage
+  const alphaCanvas = document.createElement("canvas");
+  alphaCanvas.width = 128;
+  alphaCanvas.height = 128;
+  const ag = alphaCanvas.getContext("2d");
+  ag.fillStyle = "#ffffff";
+  ag.fillRect(0, 0, 128, 128);
+
+  // Fade top & bottom (front & rear of road)
+  const vGrad = ag.createLinearGradient(0, 0, 0, 128);
+  vGrad.addColorStop(0, "rgba(0,0,0,1)");
+  vGrad.addColorStop(0.18, "rgba(0,0,0,0)");
+  vGrad.addColorStop(0.82, "rgba(0,0,0,0)");
+  vGrad.addColorStop(1, "rgba(0,0,0,1)");
+  ag.fillStyle = vGrad;
+  ag.fillRect(0, 0, 128, 128);
+
+  // Soft side fade
+  const hGrad = ag.createLinearGradient(0, 0, 128, 0);
+  hGrad.addColorStop(0, "rgba(0,0,0,1)");
+  hGrad.addColorStop(0.1, "rgba(0,0,0,0)");
+  hGrad.addColorStop(0.9, "rgba(0,0,0,0)");
+  hGrad.addColorStop(1, "rgba(0,0,0,1)");
+  ag.fillStyle = hGrad;
+  ag.fillRect(0, 0, 128, 128);
+
+  const alphaTex = new THREE.CanvasTexture(alphaCanvas);
+  return { roadTex, alphaTex };
+}
+
+function buildIstanbulkart() {
+  const card = new THREE.Group();
+  const canvas = document.createElement("canvas");
+  canvas.width = 160;
+  canvas.height = 100;
+  const g = canvas.getContext("2d");
+
+  // Classic Istanbulkart warm yellow + turquoise wave
+  g.fillStyle = "#f7c81c";
+  g.fillRect(0, 0, 160, 100);
+  g.fillStyle = "#1c8bd6";
+  g.beginPath();
+  g.moveTo(0, 58);
+  g.quadraticCurveTo(80, 32, 160, 62);
+  g.lineTo(160, 100);
+  g.lineTo(0, 100);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#e6492d";
+  g.beginPath();
+  g.arc(34, 34, 14, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#ffffff";
+  g.font = "bold 16px sans-serif";
+  g.fillText("İSTANBULKART", 22, 82);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const bodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.24, 0.15, 0.02), {
+    depth: 0.01,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  bodyGeo.translate(0, 0, -0.005);
+  const body = new THREE.Mesh(bodyGeo, mat(0xf7c81c, 0.35, 0.1));
+  const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+  const faceGeo = new THREE.PlaneGeometry(0.22, 0.135);
+  const front = new THREE.Mesh(faceGeo, faceMat);
+  front.position.z = 0.011;
+  const back = new THREE.Mesh(faceGeo, faceMat);
+  back.position.z = -0.011;
+  back.rotation.y = Math.PI;
+
+  card.add(body, front, back);
+  return card;
+}
+
+function buildMetrobus() {
   const group = new THREE.Group();
-  const poleMat = mat(0xf4b41a, 0.35, 0.4);
-  const strapMat = mat(0x2a2d36, 0.85);
-  const handleMat = mat(0xf4b41a, 0.45, 0.15);
 
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.3, 12), poleMat);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.y = 0.42;
-  group.add(bar);
+  // Scrolling Metrobüs dedicated lane strip underneath
+  const { roadTex, alphaTex } = metrobusRoadTextures();
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.36, 2.6),
+    new THREE.MeshBasicMaterial({
+      map: roadTex,
+      alphaMap: alphaTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0.012, -0.02);
+  group.add(road);
 
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.015), strapMat);
-  strap.position.set(0, 0.28, 0);
-  group.add(strap);
+  const chassis = new THREE.Group();
+  group.add(chassis);
 
-  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 18), handleMat);
-  loop.position.set(0, 0.12, 0);
-  group.add(loop);
+  // Materials (IETT Istanbul Metrobüs livery: glossy white + yellow + vermilion accent)
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4f6f9,
+    roughness: 0.32,
+    metalness: 0.06,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.25,
+  });
+  const yellowMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf5b818,
+    roughness: 0.35,
+    metalness: 0.08,
+    clearcoat: 0.35,
+  });
+  const accentMat = mat(0xe54d2e, 0.42, 0.05);
+  const darkMat = mat(0x272b35, 0.72, 0.12);
+  const bellowsMat = mat(0x3a3f4b, 0.85, 0.05);
+  const chromeMat = mat(0xcad2de, 0.25, 0.75);
 
-  return group;
+  const frontWindowTex = metrobusWindowTexture("front");
+  const sideWindowTex = metrobusWindowTexture("side");
+  const frontGlassMat = new THREE.MeshPhysicalMaterial({
+    map: frontWindowTex,
+    roughness: 0.14,
+    metalness: 0.1,
+    clearcoat: 0.85,
+  });
+  const sideGlassMat = new THREE.MeshPhysicalMaterial({
+    map: sideWindowTex,
+    roughness: 0.14,
+    metalness: 0.1,
+    clearcoat: 0.85,
+  });
+
+  // --- Front section (z from -0.08 to +0.92, y from 0.14 to 0.62) ---
+  const frontSection = new THREE.Group();
+  chassis.add(frontSection);
+
+  const frontBodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.84, 0.44, 0.08), {
+    depth: 0.96,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.022,
+    bevelSegments: 4,
+    curveSegments: 10,
+  });
+  frontBodyGeo.translate(0, 0, -0.48);
+  const frontBody = new THREE.Mesh(frontBodyGeo, bodyMat);
+  frontBody.position.set(0, 0.38, 0.42);
+  frontSection.add(frontBody);
+
+  // Iconic yellow lower band + orange-red pinstripe on front section
+  const frontYellowBand = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.11, 0.96), yellowMat);
+  frontYellowBand.position.set(0, 0.22, 0.42);
+  frontSection.add(frontYellowBand);
+
+  const frontStripe = new THREE.Mesh(new THREE.BoxGeometry(0.905, 0.024, 0.965), accentMat);
+  frontStripe.position.set(0, 0.285, 0.42);
+  frontSection.add(frontStripe);
+
+  // Front windshield with determined driver & squished commuters
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.22), frontGlassMat);
+  windshield.position.set(0, 0.385, 0.935);
+  frontSection.add(windshield);
+
+  // Windshield wiper
+  const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.014, 0.012), darkMat);
+  wiper.position.set(-0.14, 0.295, 0.942);
+  wiper.rotation.z = 0.22;
+  frontSection.add(wiper);
+
+  // Scrolling amber LED route display ("34AS SÖĞÜTLÜÇEŞME • YER YOK!")
+  const ledBezel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.095, 0.026), darkMat);
+  ledBezel.position.set(0, 0.545, 0.922);
+  frontSection.add(ledBezel);
+
+  const ledTex = metrobusLedTexture();
+  const ledScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.64, 0.072),
+    new THREE.MeshStandardMaterial({
+      map: ledTex,
+      emissive: 0xffa61a,
+      emissiveMap: ledTex,
+      emissiveIntensity: 1.25,
+      roughness: 0.25,
+    }),
+  );
+  ledScreen.position.set(0, 0.545, 0.938);
+  frontSection.add(ledScreen);
+
+  // Front bumper + "34 İBB 034" plate + glowing headlights
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.085, 0.07), darkMat);
+  frontBumper.position.set(0, 0.175, 0.925);
+  frontSection.add(frontBumper);
+
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.24, 0.056),
+    new THREE.MeshBasicMaterial({ map: metrobusPlateTexture() }),
+  );
+  plate.position.set(0, 0.175, 0.963);
+  frontSection.add(plate);
+
+  const headlightGeo = new THREE.SphereGeometry(0.045, 14, 12);
+  const headlightMat = new THREE.MeshStandardMaterial({
+    color: 0xfff7dc,
+    emissive: 0xffe49c,
+    emissiveIntensity: 1.5,
+    roughness: 0.15,
+  });
+  for (const s of [-1, 1]) {
+    const lamp = new THREE.Mesh(headlightGeo, headlightMat);
+    lamp.scale.set(1.15, 0.78, 0.5);
+    lamp.position.set(s * 0.31, 0.225, 0.935);
+    frontSection.add(lamp);
+
+    // Side mirrors on curved stalks
+    const stalkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.43, 0.44, 0.88),
+      new THREE.Vector3(s * 0.52, 0.46, 0.94),
+      new THREE.Vector3(s * 0.52, 0.39, 0.96),
+    ]);
+    const stalk = new THREE.Mesh(new THREE.TubeGeometry(stalkCurve, 10, 0.011, 6, false), darkMat);
+    frontSection.add(stalk);
+
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.032), darkMat);
+    mirror.position.set(s * 0.52, 0.38, 0.96);
+    frontSection.add(mirror);
+  }
+
+  // Packed side windows on front section (left & right)
+  const frontSideWinGeo = new THREE.PlaneGeometry(0.86, 0.21);
+  for (const s of [-1, 1]) {
+    const win = new THREE.Mesh(frontSideWinGeo, sideGlassMat);
+    win.position.set(s * 0.452, 0.425, 0.42);
+    win.rotation.y = s * (Math.PI / 2);
+    frontSection.add(win);
+  }
+
+  // Yellow rooftop safety grab rail in front of the character
+  const railCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.34, 0.62, 0.78),
+    new THREE.Vector3(-0.34, 0.70, 0.78),
+    new THREE.Vector3(0.34, 0.70, 0.78),
+    new THREE.Vector3(0.34, 0.62, 0.78),
+  ]);
+  const roofRail = new THREE.Mesh(
+    new THREE.TubeGeometry(railCurve, 20, 0.016, 8, false),
+    yellowMat,
+  );
+  frontSection.add(roofRail);
+
+  // --- Articulated Accordion Bellows (Körük) at z = -0.18 ---
+  const bellowsGroup = new THREE.Group();
+  bellowsGroup.position.set(0, 0.38, -0.18);
+  chassis.add(bellowsGroup);
+
+  const pleatGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.80, 0.42, 0.06), {
+    depth: 0.036,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: 8,
+  });
+  pleatGeo.translate(0, 0, -0.018);
+  for (let i = 0; i < 4; i++) {
+    const pleat = new THREE.Mesh(pleatGeo, bellowsMat);
+    pleat.position.z = 0.085 - i * 0.058;
+    bellowsGroup.add(pleat);
+  }
+
+  // --- Rear articulated section (pivots at the körük!) ---
+  const rearSection = new THREE.Group();
+  rearSection.position.set(0, 0, -0.26);
+  chassis.add(rearSection);
+
+  const rearBodyGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.84, 0.44, 0.08), {
+    depth: 0.66,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.022,
+    bevelSegments: 4,
+    curveSegments: 10,
+  });
+  rearBodyGeo.translate(0, 0, -0.33);
+  const rearBody = new THREE.Mesh(rearBodyGeo, bodyMat);
+  rearBody.position.set(0, 0.38, -0.36);
+  rearSection.add(rearBody);
+
+  const rearYellowBand = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.11, 0.66), yellowMat);
+  rearYellowBand.position.set(0, 0.22, -0.36);
+  rearSection.add(rearYellowBand);
+
+  const rearStripe = new THREE.Mesh(new THREE.BoxGeometry(0.905, 0.024, 0.665), accentMat);
+  rearStripe.position.set(0, 0.285, -0.36);
+  rearSection.add(rearStripe);
+
+  const rearSideWinGeo = new THREE.PlaneGeometry(0.58, 0.21);
+  for (const s of [-1, 1]) {
+    const win = new THREE.Mesh(rearSideWinGeo, sideGlassMat);
+    win.position.set(s * 0.452, 0.425, -0.36);
+    win.rotation.y = s * (Math.PI / 2);
+    rearSection.add(win);
+  }
+
+  // Rear brake lights (flare bright red during "ani fren"!)
+  const brakeLightMat = new THREE.MeshStandardMaterial({
+    color: 0xcc2222,
+    emissive: 0xff261b,
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+  });
+  const brakeLightGeo = new THREE.BoxGeometry(0.14, 0.055, 0.025);
+  const brakeLights = [];
+  for (const s of [-1, 1]) {
+    const bl = new THREE.Mesh(brakeLightGeo, brakeLightMat);
+    bl.position.set(s * 0.30, 0.24, -0.725);
+    rearSection.add(bl);
+    brakeLights.push(bl);
+  }
+
+  // Exhaust pipe at rear-left
+  const exhaustPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.026, 0.03, 0.12, 10),
+    chromeMat,
+  );
+  exhaustPipe.rotation.x = Math.PI / 2;
+  exhaustPipe.position.set(-0.30, 0.14, -0.74);
+  rearSection.add(exhaustPipe);
+
+  // Roof AC unit (Klima) on the rear section
+  const acGeo = new THREE.ExtrudeGeometry(roundedRectShape(0.54, 0.08, 0.025), {
+    depth: 0.42,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.015,
+    bevelSegments: 3,
+  });
+  acGeo.translate(0, 0, -0.21);
+  const acUnit = new THREE.Mesh(acGeo, bodyMat);
+  acUnit.position.set(0, 0.655, -0.36);
+  rearSection.add(acUnit);
+
+  const ventMat = mat(0x3a404c, 0.8);
+  for (const dz of [-0.1, 0.0, 0.1]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.045), ventMat);
+    vent.position.set(0, 0.708, -0.36 + dz);
+    rearSection.add(vent);
+  }
+
+  // Wind-bent roof whip antenna
+  const antCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.26, 0.63, -0.58),
+    new THREE.Vector3(-0.26, 0.80, -0.66),
+    new THREE.Vector3(-0.26, 0.88, -0.82),
+  ]);
+  const antenna = new THREE.Mesh(
+    new THREE.TubeGeometry(antCurve, 10, 0.008, 6, false),
+    darkMat,
+  );
+  rearSection.add(antenna);
+
+  // Tiny Istanbul Seagull (Martı) hitching a free ride on the rear AC unit!
+  const marti = new THREE.Group();
+  const martiWhite = mat(0xfbfbfd, 0.85);
+  const martiWingMat = mat(0x9aa4b4, 0.85);
+  const martiBeakMat = mat(0xf59f1a, 0.45);
+  const martiBody = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), martiWhite);
+  martiBody.scale.set(0.85, 0.8, 1.35);
+  martiBody.position.y = 0.06;
+  const martiHead = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), martiWhite);
+  martiHead.position.set(0, 0.135, 0.065);
+  const martiBeak = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 8), martiBeakMat);
+  martiBeak.rotation.x = Math.PI / 2;
+  martiBeak.position.set(0, 0.13, 0.13);
+  const martiEyeGeo = new THREE.SphereGeometry(0.009, 8, 6);
+  const martiEyeMat = mat(0x181a20, 0.2);
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(martiEyeGeo, martiEyeMat);
+    eye.position.set(s * 0.032, 0.145, 0.102);
+    marti.add(eye);
+    const wing = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 4, 8), martiWingMat);
+    wing.rotation.x = Math.PI / 2 - 0.15;
+    wing.position.set(s * 0.062, 0.065, -0.01);
+    marti.add(wing);
+  }
+  marti.add(martiBody, martiHead, martiBeak);
+  marti.position.set(0.16, 0.71, -0.34);
+  marti.rotation.y = 0.25;
+  rearSection.add(marti);
+
+  // --- 6 Spinning Wheels (shared geometries) ---
+  const tireGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.075, 18);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.082, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+  const lugGeo = new THREE.BoxGeometry(0.086, 0.09, 0.018);
+  const tireMat = mat(0x1f222a, 0.92);
+
+  const wheels = [];
+  const wheelDefs = [
+    { parent: frontSection, z: 0.64 },
+    { parent: frontSection, z: 0.04 },
+    { parent: rearSection, z: -0.44 },
+  ];
+  for (const def of wheelDefs) {
+    for (const s of [-1, 1]) {
+      const wheel = new THREE.Group();
+      wheel.add(
+        new THREE.Mesh(tireGeo, tireMat),
+        new THREE.Mesh(rimGeo, chromeMat),
+        new THREE.Mesh(lugGeo, darkMat),
+      );
+      wheel.position.set(s * 0.42, 0.118, def.z);
+      def.parent.add(wheel);
+      wheels.push(wheel);
+    }
+  }
+
+  // --- Comic Exhaust Puffs (Egzoz Dumanı) ---
+  const puffGeo = new THREE.SphereGeometry(0.052, 10, 8);
+  const exhaustPuffs = [];
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Mesh(
+      puffGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xcbd2dc,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    rearSection.add(puff);
+    exhaustPuffs.push(puff);
+  }
+
+  // --- Speed / Wind Streaks zipping past ---
+  const streakGeo = new THREE.CapsuleGeometry(0.008, 0.28, 4, 6);
+  streakGeo.rotateX(Math.PI / 2);
+  const windStreaks = [];
+  const streakSeeds = [
+    { x: -0.62, y: 1.55, phase: 0.0 },
+    { x: 0.65, y: 1.85, phase: 0.23 },
+    { x: -0.58, y: 0.95, phase: 0.47 },
+    { x: 0.60, y: 1.25, phase: 0.71 },
+    { x: 0.08, y: 2.18, phase: 0.88 },
+  ];
+  for (const seed of streakSeeds) {
+    const streak = new THREE.Mesh(
+      streakGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    streak.userData = seed;
+    group.add(streak);
+    windStreaks.push(streak);
+  }
+
+  // Cast & receive soft shadows on opaque bus meshes
+  chassis.traverse((child) => {
+    if (child.isMesh && child.material && !child.material.transparent) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+
+  return {
+    group,
+    chassis,
+    rearSection,
+    bellowsGroup,
+    wheels,
+    ledTex,
+    roadTex,
+    brakeLightMat,
+    wiper,
+    exhaustPuffs,
+    windStreaks,
+    marti,
+  };
 }
 
 function buildFigure(kind) {
@@ -1276,6 +1996,7 @@ function buildFigure(kind) {
   tailGroup.position.set(kind === "omer" ? 0.16 : -0.17, 0.73, 0.45);
   tailGroup.rotation.z = kind === "omer" ? 0.09 : -0.09;
   tailGroup.rotation.y = kind === "omer" ? 0.22 : -0.22;
+  tailGroup.userData.baseRot = { x: 0, y: tailGroup.rotation.y, z: tailGroup.rotation.z };
   lean.add(tailGroup);
 
   // Props, one set per status; visibility is toggled by setStatus.
@@ -1516,11 +2237,16 @@ function buildFigure(kind) {
   root.add(monitor);
   props.monitor = monitor;
 
-  // Metrobus prop (overhead rail + hanging strap)
-  const handrail = buildMetrobusStrap();
-  handrail.position.set(0.32, 1.72, 0.22);
-  root.add(handrail);
-  props.handrail = handrail;
+  // Metrobus props (articulated Istanbul Metrobüs + İstanbulkart in left hand)
+  const metrobus = buildMetrobus();
+  root.add(metrobus.group);
+  props.metrobus = metrobus.group;
+
+  const istanbulkart = buildIstanbulkart();
+  istanbulkart.position.set(0, -0.09, 0.06);
+  istanbulkart.rotation.set(0.3, 0.25, -0.2);
+  arms.L.hand.add(istanbulkart);
+  props.istanbulkart = istanbulkart;
 
   for (const prop of Object.values(props)) {
     if (Array.isArray(prop)) {
@@ -1558,6 +2284,8 @@ function buildFigure(kind) {
     cart,
     tennisBall,
     controller,
+    metrobus,
+    tailGroup,
     bubble,
     status: "working",
     ready: false,
@@ -1670,13 +2398,22 @@ const ANIMATORS = {
     pose.headX = 0.18 + Math.sin(t * 4.5) * 0.03;
   },
   metrobus(_fig, t, pose) {
-    pose.armLx = -0.35;
-    pose.armLz = -0.1;
-    pose.armRx = -2.35 + Math.sin(t * 2.1) * 0.04;
-    pose.armRz = 0.08;
-    pose.leanZ = Math.sin(t * 2.1) * 0.06;
-    pose.leanX = Math.sin(t * 5.2) * 0.03;
-    pose.headZ = Math.sin(t * 2.1 + 0.4) * 0.05;
+    // Periodic comic "ani fren" (sudden Metrobüs brake) every 6.5s
+    const brakeCycle = t % 6.5;
+    const braking =
+      brakeCycle > 5.2 && brakeCycle < 5.95
+        ? Math.sin(((brakeCycle - 5.2) / 0.75) * Math.PI)
+        : 0;
+
+    // Left arm proudly flashes İstanbulkart in the wind; right arm grips the roof rail
+    pose.armLx = -1.35 + Math.sin(t * 4.5) * 0.14 - braking * 0.35;
+    pose.armLz = -0.45 + Math.sin(t * 3.1) * 0.08;
+    pose.armRx = -0.68 + Math.sin(t * 6.2) * 0.05;
+    pose.armRz = 0.22;
+    pose.leanX = -0.06 + braking * 0.28 + Math.sin(t * 6.3) * 0.025;
+    pose.leanZ = Math.sin(t * 3.1) * 0.07;
+    pose.headX = -0.04 + braking * 0.18 + Math.sin(t * 4.5) * 0.03;
+    pose.headZ = Math.sin(t * 3.1 + 0.4) * 0.06;
   },
 };
 
@@ -1697,7 +2434,7 @@ const PROP_BY_STATUS = {
   gym: ["dumbbells"],
   tennis: ["racket", "tennisBall"],
   gaming: ["controller", "monitor"],
-  metrobus: ["handrail"],
+  metrobus: ["metrobus", "istanbulkart"],
 };
 
 function buildMiya() {
@@ -2046,6 +2783,117 @@ export function createFigureScene(canvas) {
       figure.controller.rotation.z = Math.sin(t * 10) * 0.05;
     }
 
+    const onMetrobus = figure.status === "metrobus";
+    let busBounceY = 0;
+    if (onMetrobus) {
+      const mb = figure.metrobus;
+      const brakeCycle = t % 6.5;
+      const braking =
+        brakeCycle > 5.2 && brakeCycle < 5.95
+          ? Math.sin(((brakeCycle - 5.2) / 0.75) * Math.PI)
+          : 0;
+
+      // Engine rumble + road bounce + periodic comic "ani fren" nose-dive
+      busBounceY = Math.sin(t * 15) * 0.01 + Math.sin(t * 6.3) * 0.018;
+      mb.chassis.position.y = busBounceY;
+      mb.chassis.rotation.x = braking * 0.085 + Math.sin(t * 6.3) * 0.014;
+      mb.chassis.rotation.z = Math.sin(t * 3.1) * 0.032;
+
+      // Articulated rear section & körük flexes smoothly behind
+      mb.rearSection.rotation.y = Math.sin(t * 2.4) * 0.065;
+      mb.rearSection.rotation.z = Math.sin(t * 3.1 - 0.6) * 0.035;
+      mb.bellowsGroup.rotation.y = mb.rearSection.rotation.y * 0.5;
+
+      // Brake lights flare bright red during sudden braking
+      mb.brakeLightMat.emissiveIntensity = 0.55 + braking * 2.6;
+
+      // Occasional wiper swipe
+      mb.wiper.rotation.z = 0.22 + Math.sin(t * 3.2) * 0.16;
+
+      // Fast-spinning wheels, scrolling LED route sign & scrolling Metrobüs lane
+      for (const wheel of mb.wheels) {
+        wheel.rotation.x = t * 14;
+      }
+      mb.ledTex.offset.x = (t * 0.16) % 1;
+      mb.roadTex.offset.y = -(t * 1.85) % 1;
+
+      // Comic exhaust puffs drifting backward & fading out
+      mb.exhaustPuffs.forEach((puff, i) => {
+        const phase = (t * 1.15 + i / mb.exhaustPuffs.length) % 1;
+        puff.position.set(
+          -0.30 - phase * 0.12 + Math.sin(t * 4 + i) * 0.025,
+          0.14 + phase * 0.28,
+          -0.80 - phase * 0.52,
+        );
+        puff.scale.setScalar(0.55 + phase * 1.35);
+        puff.material.opacity = Math.sin(phase * Math.PI) * 0.55;
+      });
+
+      // Wind speed streaks zipping past the roof-rider
+      mb.windStreaks.forEach((streak) => {
+        const { x, y, phase: offset } = streak.userData;
+        const phase = (t * 1.6 + offset) % 1;
+        streak.position.set(x, y, 1.15 - phase * 2.35);
+        streak.material.opacity = Math.sin(phase * Math.PI) * 0.42;
+      });
+
+      // Perched Istanbul Martı bobs happily on the rear AC unit
+      mb.marti.position.y = 0.71 + Math.abs(Math.sin(t * 6.3 + 0.5)) * 0.022;
+      mb.marti.rotation.x = Math.sin(t * 6.3) * 0.08 + braking * 0.18;
+
+      // Character's scarf tail whips backward in the E-5 breeze
+      const baseRot = figure.tailGroup.userData.baseRot;
+      figure.tailGroup.rotation.x = THREE.MathUtils.damp(
+        figure.tailGroup.rotation.x,
+        -0.55 + Math.sin(t * 14) * 0.14,
+        10,
+        delta,
+      );
+      figure.tailGroup.rotation.z = THREE.MathUtils.damp(
+        figure.tailGroup.rotation.z,
+        baseRot.z + Math.cos(t * 11) * 0.12,
+        10,
+        delta,
+      );
+    } else {
+      const baseRot = figure.tailGroup.userData.baseRot;
+      figure.tailGroup.rotation.x = THREE.MathUtils.damp(
+        figure.tailGroup.rotation.x,
+        baseRot.x,
+        8,
+        delta,
+      );
+      figure.tailGroup.rotation.z = THREE.MathUtils.damp(
+        figure.tailGroup.rotation.z,
+        baseRot.z,
+        8,
+        delta,
+      );
+    }
+
+    // Seat character smoothly onto the Metrobüs roof (or back to ground)
+    // Scale the whole bus + rider assembly down slightly so the character & speech bubble stay framed cleanly.
+    const nextScale = THREE.MathUtils.damp(
+      figure.root.scale.x,
+      onMetrobus ? 0.8 : 1,
+      8,
+      delta,
+    );
+    figure.root.scale.setScalar(nextScale);
+
+    figure.lean.position.y = THREE.MathUtils.damp(
+      figure.lean.position.y,
+      onMetrobus ? 0.59 + busBounceY : 0,
+      8,
+      delta,
+    );
+    figure.lean.position.z = THREE.MathUtils.damp(
+      figure.lean.position.z,
+      onMetrobus ? 0.16 : 0,
+      8,
+      delta,
+    );
+
     // Speech bubble pop-in & billboarding (anchored at tail tip above the hat)
     const bubble = figure.bubble;
     bubble.open = THREE.MathUtils.damp(bubble.open, bubble.targetOpen, 11, delta);
@@ -2054,18 +2902,24 @@ export function createFigureScene(canvas) {
     } else {
       bubble.mesh.visible = true;
       const overshoot = 1 + Math.sin(bubble.open * Math.PI) * 0.06;
-      const s = Math.max(0.001, bubble.open * overshoot);
+      const s = Math.max(0.001, bubble.open * overshoot) * (onMetrobus ? 1.06 : 1);
       bubble.mesh.scale.setScalar(s);
       const opacity = THREE.MathUtils.clamp(bubble.open * 1.25, 0, 1);
       bubble.shellMat.opacity = opacity;
       bubble.textMat.opacity = opacity;
       bubble.mesh.position.y =
-        bubble.baseY + Math.sin(t * 2.1 + figure.blinkSeed) * 0.025;
+        bubble.baseY + figure.lean.position.y + Math.sin(t * 2.1 + figure.blinkSeed) * 0.025;
       bubble.mesh.quaternion
         .copy(figure.root.quaternion)
         .invert()
         .multiply(camera.quaternion);
     }
+
+    const targetRotY = onMetrobus
+      ? figure.baseRotY >= 0
+        ? 0.50
+        : -0.50
+      : figure.baseRotY;
 
     if (celebrating) {
       figure.root.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.28;
@@ -2074,13 +2928,13 @@ export function createFigureScene(canvas) {
       figure.root.position.y = Math.abs(Math.sin(beat)) * 0.11;
       figure.root.rotation.y = THREE.MathUtils.damp(
         figure.root.rotation.y,
-        figure.baseRotY + Math.sin(beat * 0.5) * 0.14,
+        targetRotY + Math.sin(beat * 0.5) * 0.14,
         10,
         delta,
       );
     } else {
       figure.root.position.y = THREE.MathUtils.damp(figure.root.position.y, 0, 6, delta);
-      figure.root.rotation.y = THREE.MathUtils.damp(figure.root.rotation.y, figure.baseRotY, 6, delta);
+      figure.root.rotation.y = THREE.MathUtils.damp(figure.root.rotation.y, targetRotY, 6, delta);
     }
 
     if (miyaStart >= 0 && !REDUCED_MOTION) {
