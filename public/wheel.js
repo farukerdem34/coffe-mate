@@ -1,12 +1,18 @@
 // GTA 5-style radial selection wheel for switching Activity, Season, and Weather.
-// Supports click-to-select, press-drag-release, category tabs, and keyboard navigation.
+// Touch devices use hold-and-slide-to-wedge exclusively with visual (non-text) guidance.
+// Desktop supports both press-drag-release and click/keyboard selection.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const VIEWBOX_SIZE = 380;
 const INNER_R = 72;
 const OUTER_R = 174;
 const ICON_R = 128;
 const DEADZONE_PX = 28;
+const SLIDE_ACTIVATION_PX = 16;
 const HOLD_THRESHOLD_MS = 180;
+const CONFIRM_DELAY_MS = 135;
+const COACH_HIGHLIGHT_MS = 560;
+const COACH_DURATION_MS = 1220;
 
 function polarToCartesian(radius, angleDeg) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -47,6 +53,16 @@ function createSvgEl(tag, attrs = {}) {
   return el;
 }
 
+function vibrate(pattern) {
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore haptic failures
+    }
+  }
+}
+
 export function createRadialWheel({ overlayEl, categories, onSelect }) {
   const categoryKeys = Object.keys(categories);
   if (categoryKeys.length === 0) {
@@ -67,8 +83,23 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
   let currentValues = {};
   let openedAt = 0;
   let holdMode = false;
-  let pointerMovedOutsideDeadzone = false;
+  let isTouchHold = false;
+  let activePointerId = null;
+  let originX = 0;
+  let originY = 0;
+  let hasSlid = false;
+  let inCancelZone = false;
+  let coachMode = false;
+  let confirming = false;
+  let confirmTimer = null;
+  let coachTimer = null;
+  let coachHighlightTimer = null;
+
   let wedgeNodes = [];
+  let tetherLineEl = null;
+  let fingerPuckEl = null;
+  let hubPointerEl = null;
+  let coachGroupEl = null;
 
   // Build top category switch tabs
   const tabButtons = new Map();
@@ -86,6 +117,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       btn.title = `${cat.label} (${idx + 1})`;
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (isTouchHold || coachMode) return;
         setCategory(key);
       });
       tabsEl.appendChild(btn);
@@ -93,8 +125,31 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     });
   }
 
+  function clearTimers() {
+    if (confirmTimer !== null) {
+      window.clearTimeout(confirmTimer);
+      confirmTimer = null;
+    }
+    if (coachTimer !== null) {
+      window.clearTimeout(coachTimer);
+      coachTimer = null;
+    }
+    if (coachHighlightTimer !== null) {
+      window.clearTimeout(coachHighlightTimer);
+      coachHighlightTimer = null;
+    }
+  }
+
   function getActiveItems() {
     return categories[activeCategory]?.items || [];
+  }
+
+  function syncOverlayDataset() {
+    overlayEl.dataset.hold = String(holdMode);
+    overlayEl.dataset.touch = String(isTouchHold);
+    overlayEl.dataset.hasTarget = String(highlightedIndex >= 0);
+    overlayEl.dataset.cancelZone = String(inCancelZone);
+    overlayEl.dataset.coach = String(coachMode);
   }
 
   function updateHub() {
@@ -109,12 +164,8 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     if (!item || !cat) return;
     hubEmojiEl.textContent = item.emoji;
     hubTitleEl.textContent = item.label;
-    hubSubEl.textContent =
-      highlightedIndex >= 0
-        ? holdMode
-          ? "Bırak ve seç"
-          : "Seçmek için tıkla"
-        : cat.label;
+    hubSubEl.textContent = cat.label;
+    syncOverlayDataset();
   }
 
   function updateWedgeClasses() {
@@ -131,17 +182,185 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     updateHub();
   }
 
-  function setHighlighted(index) {
+  function setHighlighted(index, { silent = false } = {}) {
     if (index === highlightedIndex) return;
     highlightedIndex = index;
-    if (index >= 0 && typeof navigator !== "undefined" && navigator.vibrate) {
-      try {
-        navigator.vibrate(6);
-      } catch {
-        // Ignore haptic failures
-      }
+    if (index >= 0 && !silent) {
+      vibrate(8);
     }
     updateWedgeClasses();
+  }
+
+  function updateTetherVisual(clientX, clientY, visible) {
+    if (!tetherLineEl || !fingerPuckEl || !hubPointerEl) return;
+
+    if (!visible) {
+      tetherLineEl.style.opacity = "0";
+      fingerPuckEl.style.opacity = "0";
+      if (highlightedIndex < 0) {
+        hubPointerEl.style.opacity = "0";
+      }
+      return;
+    }
+
+    const rect = wheelBoxEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const scale = VIEWBOX_SIZE / rect.width;
+    let sx = (clientX - cx) * scale;
+    let sy = (clientY - cy) * scale;
+    const distSvg = Math.hypot(sx, sy);
+
+    const maxR = OUTER_R + 14;
+    if (distSvg > maxR && distSvg > 0) {
+      const ratio = maxR / distSvg;
+      sx *= ratio;
+      sy *= ratio;
+    }
+
+    const angleDeg = (Math.atan2(sy, sx) * 180) / Math.PI + 90;
+    const startR = Math.min(INNER_R - 4, distSvg);
+    const startPt =
+      distSvg > 2
+        ? { x: (sx / distSvg) * startR, y: (sy / distSvg) * startR }
+        : { x: 0, y: 0 };
+
+    // Show tether beam when pointer is outside hub
+    if (distSvg > INNER_R * 0.55) {
+      tetherLineEl.setAttribute("x1", startPt.x.toFixed(2));
+      tetherLineEl.setAttribute("y1", startPt.y.toFixed(2));
+      tetherLineEl.setAttribute("x2", sx.toFixed(2));
+      tetherLineEl.setAttribute("y2", sy.toFixed(2));
+      tetherLineEl.style.opacity = hasSlid ? "1" : "0.45";
+
+      hubPointerEl.setAttribute("transform", `rotate(${angleDeg.toFixed(1)})`);
+      hubPointerEl.style.opacity = hasSlid ? "1" : "0.5";
+    } else {
+      tetherLineEl.style.opacity = "0";
+      hubPointerEl.style.opacity = "0";
+    }
+
+    fingerPuckEl.setAttribute("transform", `translate(${sx.toFixed(2)} ${sy.toFixed(2)})`);
+    fingerPuckEl.style.opacity = "1";
+  }
+
+  function updateHubPointerForIndex(index) {
+    if (!hubPointerEl) return;
+    if (index < 0) {
+      hubPointerEl.style.opacity = "0";
+      return;
+    }
+    const items = getActiveItems();
+    if (!items.length) return;
+    const deg = index * (360 / items.length);
+    hubPointerEl.setAttribute("transform", `rotate(${deg.toFixed(1)})`);
+    hubPointerEl.style.opacity = "1";
+  }
+
+  function buildGuideRays(count) {
+    const raysGroup = createSvgEl("g", {
+      class: "rw-guide-rays",
+      "aria-hidden": "true",
+    });
+
+    // Place outward chevron pulses along up to 6 evenly spaced wedge directions
+    const rayCount = Math.min(count, 6);
+    const step = 360 / rayCount;
+    for (let i = 0; i < rayCount; i++) {
+      const deg = i * step;
+      const ray = createSvgEl("g", {
+        class: "rw-guide-ray",
+        transform: `rotate(${deg.toFixed(1)})`,
+      });
+
+      // Two staggered outward chevrons along 12 o'clock axis
+      const c1 = createSvgEl("path", {
+        d: "M -5.5 -84 L 0 -90 L 5.5 -84",
+        class: "rw-guide-chevron rw-guide-chevron-1",
+      });
+      const c2 = createSvgEl("path", {
+        d: "M -6.5 -97 L 0 -104 L 6.5 -97",
+        class: "rw-guide-chevron rw-guide-chevron-2",
+      });
+      ray.appendChild(c1);
+      ray.appendChild(c2);
+      raysGroup.appendChild(ray);
+    }
+
+    return raysGroup;
+  }
+
+  function buildCoachLayer() {
+    const group = createSvgEl("g", {
+      class: "rw-coach",
+      "aria-hidden": "true",
+    });
+
+    // Dashed luminous slide track from center out to ICON_R
+    const track = createSvgEl("line", {
+      x1: 0,
+      y1: -18,
+      x2: 0,
+      y2: -ICON_R,
+      class: "rw-coach-track",
+    });
+    group.appendChild(track);
+
+    // Directional chevrons along the coach track
+    for (let k = 0; k < 2; k++) {
+      const y = -58 - k * 24;
+      const chev = createSvgEl("path", {
+        d: `M -6 ${y + 6} L 0 ${y} L 6 ${y + 6}`,
+        class: `rw-coach-chev rw-coach-chev-${k + 1}`,
+      });
+      group.appendChild(chev);
+    }
+
+    // Hold ripple ring at center
+    const holdRipple = createSvgEl("circle", {
+      cx: 0,
+      cy: 0,
+      r: 22,
+      class: "rw-coach-hold-ring",
+    });
+    group.appendChild(holdRipple);
+
+    // Release ripple at target wedge (wrapped in translated group for iOS Safari SVG transform compatibility)
+    const releaseWrap = createSvgEl("g", {
+      transform: `translate(0 ${-ICON_R})`,
+    });
+    const releaseRipple = createSvgEl("circle", {
+      cx: 0,
+      cy: 0,
+      r: 18,
+      class: "rw-coach-release-ring",
+    });
+    releaseWrap.appendChild(releaseRipple);
+    group.appendChild(releaseWrap);
+
+    // Animated ghost finger puck (slides from 0,0 to 0,-ICON_R)
+    const puck = createSvgEl("g", { class: "rw-coach-puck" });
+    puck.appendChild(
+      createSvgEl("circle", {
+        cx: 0,
+        cy: 0,
+        r: 20,
+        class: "rw-coach-puck-halo",
+      }),
+    );
+    puck.appendChild(
+      createSvgEl("circle", {
+        cx: 0,
+        cy: 0,
+        r: 8.5,
+        class: "rw-coach-puck-core",
+      }),
+    );
+    group.appendChild(puck);
+
+    return group;
   }
 
   function renderWedges() {
@@ -231,12 +450,77 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
 
       g.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (isTouchHold || coachMode || confirming) return;
         selectIndex(i);
       });
 
       svgEl.appendChild(g);
       wedgeNodes.push(g);
     });
+
+    // Outward radial guide chevrons (shown while holding before sliding to a wedge)
+    svgEl.appendChild(buildGuideRays(count));
+
+    // Breathing hold ring around the center hub
+    svgEl.appendChild(
+      createSvgEl("circle", {
+        cx: 0,
+        cy: 0,
+        r: INNER_R - 3,
+        class: "rw-hold-ring",
+        "aria-hidden": "true",
+      }),
+    );
+
+    // Directional pointer needle on hub rim
+    hubPointerEl = createSvgEl("path", {
+      d: `M -7 ${-(INNER_R - 6)} L 0 ${-(INNER_R + 8)} L 7 ${-(INNER_R - 6)} Z`,
+      class: "rw-hub-pointer",
+      "aria-hidden": "true",
+    });
+    hubPointerEl.style.opacity = "0";
+    svgEl.appendChild(hubPointerEl);
+
+    // Live tether beam + finger puck layer
+    const tetherLayer = createSvgEl("g", {
+      class: "rw-tether-layer",
+      "aria-hidden": "true",
+    });
+
+    tetherLineEl = createSvgEl("line", {
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      class: "rw-tether-line",
+    });
+    tetherLineEl.style.opacity = "0";
+    tetherLayer.appendChild(tetherLineEl);
+
+    fingerPuckEl = createSvgEl("g", { class: "rw-finger-puck" });
+    fingerPuckEl.style.opacity = "0";
+    fingerPuckEl.appendChild(
+      createSvgEl("circle", {
+        cx: 0,
+        cy: 0,
+        r: 22,
+        class: "rw-finger-puck-halo",
+      }),
+    );
+    fingerPuckEl.appendChild(
+      createSvgEl("circle", {
+        cx: 0,
+        cy: 0,
+        r: 6,
+        class: "rw-finger-puck-core",
+      }),
+    );
+    tetherLayer.appendChild(fingerPuckEl);
+    svgEl.appendChild(tetherLayer);
+
+    // Non-text hold-and-slide coach layer
+    coachGroupEl = buildCoachLayer();
+    svgEl.appendChild(coachGroupEl);
 
     updateWedgeClasses();
   }
@@ -245,6 +529,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     if (!categories[category]) return;
     activeCategory = category;
     highlightedIndex = -1;
+    inCancelZone = false;
     overlayEl.dataset.category = category;
     for (const [key, btn] of tabButtons) {
       btn.setAttribute("aria-selected", String(key === category));
@@ -252,16 +537,75 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     renderWedges();
   }
 
-  function selectIndex(index) {
+  function commitSelection(index, { withConfirmBeat = false } = {}) {
     const items = getActiveItems();
     const item = items[index];
     if (!item) return;
+
     currentValues[activeCategory] = item.id;
-    close();
     onSelect(activeCategory, item.id);
+
+    if (withConfirmBeat && wedgeNodes[index]) {
+      confirming = true;
+      holdMode = false;
+      activePointerId = null;
+      updateTetherVisual(0, 0, false);
+      wedgeNodes[index].dataset.confirming = "true";
+      vibrate([10, 22, 14]);
+      syncOverlayDataset();
+
+      clearTimers();
+      confirmTimer = window.setTimeout(() => {
+        confirming = false;
+        close();
+      }, CONFIRM_DELAY_MS);
+      return;
+    }
+
+    close();
   }
 
-  function indexFromClientPoint(clientX, clientY) {
+  function selectIndex(index) {
+    commitSelection(index, { withConfirmBeat: false });
+  }
+
+  function playHoldSlideCoach() {
+    const items = getActiveItems();
+    if (!items.length || !coachGroupEl) {
+      close();
+      return;
+    }
+
+    // Pick a target wedge to demonstrate sliding to (prefer one not currently equipped)
+    const equippedId = currentValues[activeCategory];
+    let targetIdx = items.findIndex((it) => it.id !== equippedId);
+    if (targetIdx < 0) targetIdx = 0;
+
+    const targetDeg = targetIdx * (360 / items.length);
+    coachGroupEl.setAttribute("transform", `rotate(${targetDeg.toFixed(1)})`);
+
+    holdMode = false;
+    activePointerId = null;
+    inCancelZone = false;
+    coachMode = true;
+    setHighlighted(-1, { silent: true });
+    updateTetherVisual(0, 0, false);
+    syncOverlayDataset();
+
+    clearTimers();
+    coachHighlightTimer = window.setTimeout(() => {
+      if (!openState || !coachMode) return;
+      setHighlighted(targetIdx, { silent: true });
+      updateHubPointerForIndex(targetIdx);
+    }, COACH_HIGHLIGHT_MS);
+
+    coachTimer = window.setTimeout(() => {
+      if (!openState || !coachMode) return;
+      close();
+    }, COACH_DURATION_MS);
+  }
+
+  function evaluatePoint(clientX, clientY) {
     const rect = wheelBoxEl.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -269,13 +613,14 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
 
-    if (dist < DEADZONE_PX) {
-      return -1;
+    const hubRadius = Math.max(DEADZONE_PX, rect.width * 0.165);
+    if (dist < hubRadius) {
+      return { index: -1, inHub: true };
     }
 
     const items = getActiveItems();
     const count = items.length;
-    if (count === 0) return -1;
+    if (count === 0) return { index: -1, inHub: false };
 
     // 0 deg at 12 o'clock, increasing clockwise
     let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
@@ -283,35 +628,96 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
 
     const sliceDeg = 360 / count;
     const shifted = (deg + sliceDeg / 2) % 360;
-    return Math.floor(shifted / sliceDeg) % count;
+    return { index: Math.floor(shifted / sliceDeg) % count, inHub: false };
   }
 
   function handlePointerMove(e) {
-    if (!openState) return;
-    const idx = indexFromClientPoint(e.clientX, e.clientY);
-    if (idx >= 0) {
-      pointerMovedOutsideDeadzone = true;
+    if (!openState || coachMode || confirming) return;
+
+    if (holdMode) {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+
+      const movedFromOrigin = Math.hypot(e.clientX - originX, e.clientY - originY);
+      if (!hasSlid && movedFromOrigin >= SLIDE_ACTIVATION_PX) {
+        hasSlid = true;
+      }
+
+      updateTetherVisual(e.clientX, e.clientY, true);
+
+      if (!hasSlid) {
+        inCancelZone = false;
+        setHighlighted(-1, { silent: true });
+        return;
+      }
+
+      const { index, inHub } = evaluatePoint(e.clientX, e.clientY);
+      inCancelZone = inHub;
+      setHighlighted(index);
+      syncOverlayDataset();
+      return;
     }
-    setHighlighted(idx);
+
+    // Desktop click-mode hover tracking
+    if (e.pointerType !== "touch") {
+      const { index } = evaluatePoint(e.clientX, e.clientY);
+      setHighlighted(index, { silent: true });
+      updateHubPointerForIndex(index);
+    }
   }
 
   function handlePointerUp(e) {
-    if (!openState || !holdMode) return;
-    const heldMs = performance.now() - openedAt;
-    const idx = indexFromClientPoint(e.clientX, e.clientY);
+    if (!openState || !holdMode || confirming) return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
 
-    if (idx >= 0 && (heldMs >= HOLD_THRESHOLD_MS || pointerMovedOutsideDeadzone)) {
-      holdMode = false;
-      selectIndex(idx);
+    const heldMs = performance.now() - openedAt;
+    const movedFromOrigin = Math.hypot(e.clientX - originX, e.clientY - originY);
+    if (!hasSlid && movedFromOrigin >= SLIDE_ACTIVATION_PX) {
+      hasSlid = true;
+    }
+
+    const { index, inHub } = hasSlid
+      ? evaluatePoint(e.clientX, e.clientY)
+      : { index: -1, inHub: false };
+
+    if (isTouchHold) {
+      // Mobile / touch: hold-and-slide only (cannot tap to select)
+      if (hasSlid && index >= 0) {
+        commitSelection(index, { withConfirmBeat: true });
+        return;
+      }
+      if (hasSlid && inHub) {
+        // User intentionally slid back into center hub to cancel
+        close();
+        return;
+      }
+      // User tapped or released without sliding to any wedge:
+      // Show non-text hold-and-slide visual coach animation!
+      playHoldSlideCoach();
       return;
     }
-    // Quick tap: stay open in click-to-select mode
+
+    // Desktop mouse hold-drag-release
+    if (hasSlid && index >= 0 && (heldMs >= HOLD_THRESHOLD_MS || hasSlid)) {
+      commitSelection(index, { withConfirmBeat: true });
+      return;
+    }
+
+    // Desktop quick click: stay open in click-to-select mode
     holdMode = false;
+    activePointerId = null;
+    inCancelZone = false;
+    updateTetherVisual(0, 0, false);
     updateHub();
   }
 
+  function handlePointerCancel(e) {
+    if (!openState || !holdMode) return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    close();
+  }
+
   function handleWheelScroll(e) {
-    if (!openState) return;
+    if (!openState || isTouchHold || coachMode || confirming) return;
     e.preventDefault();
     const items = getActiveItems();
     if (items.length === 0) return;
@@ -320,7 +726,8 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       highlightedIndex < 0
         ? 0
         : (highlightedIndex + dir + items.length) % items.length;
-    setHighlighted(next);
+    setHighlighted(next, { silent: true });
+    updateHubPointerForIndex(next);
   }
 
   function handleKeyDown(e) {
@@ -331,6 +738,8 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       close();
       return;
     }
+
+    if (coachMode || confirming) return;
 
     if (e.key === "1" || e.key === "2" || e.key === "3") {
       const cat = categoryKeys[Number(e.key) - 1];
@@ -362,14 +771,16 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       e.preventDefault();
       const next =
         highlightedIndex < 0 ? 0 : (highlightedIndex + 1) % items.length;
-      setHighlighted(next);
+      setHighlighted(next, { silent: true });
+      updateHubPointerForIndex(next);
     } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       e.preventDefault();
       const next =
         highlightedIndex < 0
           ? items.length - 1
           : (highlightedIndex - 1 + items.length) % items.length;
-      setHighlighted(next);
+      setHighlighted(next, { silent: true });
+      updateHubPointerForIndex(next);
     } else if (e.key === "Enter" || e.key === " ") {
       if (highlightedIndex >= 0) {
         e.preventDefault();
@@ -378,13 +789,17 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     }
   }
 
-  overlayEl.addEventListener("pointermove", handlePointerMove);
+  // Listen on window so touch pointermove/pointerup still arrive when touch
+  // starts on a trigger button underneath the overlay.
+  window.addEventListener("pointermove", handlePointerMove);
   window.addEventListener("pointerup", handlePointerUp);
+  window.addEventListener("pointercancel", handlePointerCancel);
   overlayEl.addEventListener("wheel", handleWheelScroll, { passive: false });
+  overlayEl.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("keydown", handleKeyDown);
 
   overlayEl.addEventListener("click", (e) => {
-    if (e.target === overlayEl) {
+    if (e.target === overlayEl && !isTouchHold) {
       close();
     }
   });
@@ -397,25 +812,49 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
   }
 
   function open(category, values = {}, options = {}) {
+    clearTimers();
     currentValues = { ...currentValues, ...values };
     holdMode = Boolean(options.hold);
-    pointerMovedOutsideDeadzone = false;
+    isTouchHold = holdMode && options.pointerType === "touch";
+    activePointerId =
+      typeof options.pointerId === "number" ? options.pointerId : null;
+    originX = typeof options.clientX === "number" ? options.clientX : 0;
+    originY = typeof options.clientY === "number" ? options.clientY : 0;
+    hasSlid = false;
+    inCancelZone = false;
+    coachMode = false;
+    confirming = false;
     openedAt = performance.now();
     openState = true;
+
     setCategory(categories[category] ? category : activeCategory);
+    syncOverlayDataset();
     overlayEl.hidden = false;
-    // Trigger CSS open transition on next frame
+
+    // Trigger CSS open transition on next frame, and show initial finger puck on touch hold
     requestAnimationFrame(() => {
-      if (openState) overlayEl.dataset.open = "true";
+      if (!openState) return;
+      overlayEl.dataset.open = "true";
+      if (holdMode && typeof options.clientX === "number" && typeof options.clientY === "number") {
+        updateTetherVisual(options.clientX, options.clientY, true);
+      }
     });
   }
 
   function close() {
     if (!openState) return;
+    clearTimers();
     openState = false;
     holdMode = false;
+    isTouchHold = false;
+    activePointerId = null;
+    hasSlid = false;
+    inCancelZone = false;
+    coachMode = false;
+    confirming = false;
     highlightedIndex = -1;
     overlayEl.dataset.open = "false";
+    syncOverlayDataset();
     overlayEl.hidden = true;
   }
 

@@ -837,7 +837,16 @@ import { createRadialWheel } from "./wheel.js";
       btn.addEventListener("pointerdown", (e) => {
         if (e.button !== 0 && e.pointerType === "mouse") return;
         e.preventDefault();
-        radialWheel.open(cat, getCurrentWheelValues(), { hold: true });
+        radialWheel.open(cat, getCurrentWheelValues(), {
+          hold: true,
+          pointerType: e.pointerType,
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+        });
+      });
+      btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
       });
       // Keyboard accessibility (Enter / Space)
       btn.addEventListener("keydown", (e) => {

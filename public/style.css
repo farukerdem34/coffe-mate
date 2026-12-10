@@ -431,9 +431,12 @@
   cursor: pointer;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition:
     background-color var(--dur-micro) var(--ease-out),
     border-color var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out),
     transform var(--dur-micro) var(--ease-out);
 }
 
@@ -445,7 +448,9 @@
 }
 
 .wheel-trigger:active {
-  transform: scale(0.98);
+  transform: scale(0.96);
+  border-color: color-mix(in oklab, var(--color-accent) 65%, var(--color-rule));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 18%, transparent);
 }
 
 .wt-emoji {
@@ -508,6 +513,8 @@
   transition: opacity var(--dur-short) var(--ease-out);
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .rw-overlay[hidden] {
@@ -516,6 +523,35 @@
 
 .rw-overlay[data-open="true"] {
   opacity: 1;
+}
+
+.rw-overlay[data-coach="true"] {
+  pointer-events: none;
+}
+
+.rw-overlay[data-coach="true"] .rw-wheel,
+.rw-overlay[data-coach="true"] .rw-tabs {
+  pointer-events: none;
+}
+
+.rw-overlay[data-touch="true"] .rw-tabs {
+  pointer-events: none;
+}
+
+.rw-overlay[data-touch="true"] .rw-tab:not([aria-selected="true"]),
+.rw-overlay[data-coach="true"] .rw-tab:not([aria-selected="true"]) {
+  opacity: 0.45;
+}
+
+.rw-overlay[data-touch="true"] .rw-footer,
+.rw-overlay[data-coach="true"] .rw-footer {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .rw-footer {
+    display: none;
+  }
 }
 
 .rw-overlay[data-category="status"] {
@@ -625,7 +661,8 @@
 }
 
 .rw-wedge[data-hovered="true"] {
-  transform: scale(1.045);
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 12px color-mix(in oklab, var(--rw-accent) 32%, transparent));
 }
 
 .rw-wedge[data-hovered="true"] .rw-wedge-bg {
@@ -635,6 +672,307 @@
 
 .rw-wedge[data-hovered="true"] .rw-wedge-arc {
   opacity: 1;
+}
+
+.rw-wedge[data-confirming="true"] {
+  animation: rw-wedge-confirm 140ms var(--ease-out) forwards;
+}
+
+.rw-wedge[data-confirming="true"] .rw-wedge-bg {
+  fill: color-mix(in oklab, var(--rw-accent) 62%, oklch(26% 0.02 268 / 0.96));
+  stroke: var(--color-light);
+}
+
+@keyframes rw-wedge-confirm {
+  0% {
+    transform: scale(1.06);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1.02);
+  }
+}
+
+/* Outward slide-guide chevrons (visible while holding before sliding to a wedge) */
+.rw-guide-rays {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+
+.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-rays {
+  opacity: 1;
+}
+
+.rw-guide-chevron {
+  fill: none;
+  stroke: var(--rw-accent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-chevron-1 {
+  animation: rw-chevron-wave 1.15s var(--ease-out) infinite;
+}
+
+.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-chevron-2 {
+  animation: rw-chevron-wave 1.15s var(--ease-out) 0.16s infinite;
+}
+
+@keyframes rw-chevron-wave {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  38% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+/* Breathing hold ring around the center hub */
+.rw-hold-ring {
+  fill: none;
+  stroke: var(--rw-accent);
+  stroke-width: 2.25;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  transition: opacity 140ms var(--ease-out);
+}
+
+.rw-overlay[data-hold="true"][data-has-target="false"] .rw-hold-ring {
+  opacity: 0.7;
+  animation: rw-hold-pulse 1.3s var(--ease-in-out) infinite;
+}
+
+@keyframes rw-hold-pulse {
+  0%, 100% {
+    transform: scale(0.97);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+/* Hub rim directional pointer */
+.rw-hub-pointer {
+  fill: var(--rw-accent);
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--rw-accent) 75%, transparent));
+  transition: opacity 110ms var(--ease-out);
+}
+
+/* Live finger tether & touch puck */
+.rw-tether-layer {
+  pointer-events: none;
+}
+
+.rw-tether-line {
+  stroke: color-mix(in oklab, var(--rw-accent) 70%, var(--color-light));
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 5 5;
+  transition: opacity 100ms var(--ease-out), stroke 120ms var(--ease-out);
+}
+
+.rw-overlay[data-has-target="true"] .rw-tether-line {
+  stroke: var(--rw-accent);
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--rw-accent) 60%, transparent));
+}
+
+.rw-finger-puck {
+  transition: opacity 100ms var(--ease-out);
+}
+
+.rw-finger-puck-halo {
+  fill: color-mix(in oklab, var(--rw-accent) 16%, transparent);
+  stroke: color-mix(in oklab, var(--rw-accent) 82%, var(--color-light));
+  stroke-width: 2;
+}
+
+.rw-finger-puck-core {
+  fill: var(--color-light);
+  filter: drop-shadow(0 0 8px var(--rw-accent));
+}
+
+/* Non-text hold-and-slide coach animation (plays on quick tap on touch) */
+.rw-coach {
+  pointer-events: none;
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach {
+  opacity: 1;
+}
+
+.rw-coach-track {
+  stroke: var(--rw-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 4 6;
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-track {
+  animation: rw-coach-track-anim 1.2s var(--ease-out) forwards;
+}
+
+.rw-coach-chev {
+  fill: none;
+  stroke: var(--rw-accent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-chev-1 {
+  animation: rw-coach-chev-anim 1.2s var(--ease-out) forwards;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-chev-2 {
+  animation: rw-coach-chev-anim 1.2s var(--ease-out) 0.1s forwards;
+}
+
+.rw-coach-hold-ring {
+  fill: none;
+  stroke: var(--rw-accent);
+  stroke-width: 2.5;
+  transform-origin: 0 0;
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-hold-ring {
+  animation: rw-coach-hold-anim 1.2s var(--ease-out) forwards;
+}
+
+.rw-coach-release-ring {
+  fill: none;
+  stroke: var(--color-light);
+  stroke-width: 2.5;
+  transform-origin: 0 0;
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-release-ring {
+  animation: rw-coach-release-anim 1.2s var(--ease-out) forwards;
+}
+
+.rw-coach-puck {
+  opacity: 0;
+}
+
+.rw-overlay[data-coach="true"] .rw-coach-puck {
+  animation: rw-coach-puck-anim 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rw-coach-puck-halo {
+  fill: color-mix(in oklab, var(--rw-accent) 26%, transparent);
+  stroke: var(--rw-accent);
+  stroke-width: 2.2;
+}
+
+.rw-coach-puck-core {
+  fill: var(--color-light);
+  filter: drop-shadow(0 0 10px var(--rw-accent));
+}
+
+@keyframes rw-coach-hold-anim {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  12% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  30% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rw-coach-track-anim {
+  0%, 16% {
+    opacity: 0;
+  }
+  30%, 72% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes rw-coach-chev-anim {
+  0%, 18% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  36%, 64% {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  85%, 100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes rw-coach-puck-anim {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(1.25);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(0.86);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(0) scale(0.86);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-128px) scale(0.92);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(-128px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-128px) scale(1.25);
+  }
+}
+
+@keyframes rw-coach-release-anim {
+  0%, 66% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  78% {
+    opacity: 0.95;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
 }
 
 .rw-wedge-emoji {
@@ -691,6 +1029,42 @@
   padding: 8px;
   gap: 2px;
   pointer-events: none;
+  transition:
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.rw-overlay[data-has-target="true"] .rw-hub {
+  border-color: var(--rw-accent);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.16),
+    0 0 22px color-mix(in oklab, var(--rw-accent) 28%, transparent),
+    0 12px 26px oklch(0% 0 0 / 0.5);
+}
+
+.rw-overlay[data-cancel-zone="true"] .rw-hub {
+  border-color: color-mix(in oklab, var(--color-error) 65%, oklch(100% 0 0 / 0.15));
+  background: color-mix(in oklab, var(--color-error) 14%, oklch(17% 0.016 268 / 0.94));
+  transform: translate(-50%, -50%) scale(0.95);
+}
+
+.rw-hub-cancel {
+  display: none;
+  color: color-mix(in oklab, var(--color-error) 85%, var(--color-ink));
+  line-height: 0;
+}
+
+.rw-overlay[data-cancel-zone="true"] .rw-hub-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rw-overlay[data-cancel-zone="true"] .rw-hub-emoji,
+.rw-overlay[data-cancel-zone="true"] .rw-hub-title,
+.rw-overlay[data-cancel-zone="true"] .rw-hub-sub {
+  display: none;
 }
 
 .rw-hub-emoji {
@@ -751,8 +1125,18 @@
   .rw-shell,
   .rw-wedge,
   .rw-wedge-bg,
-  .rw-wedge-arc {
+  .rw-wedge-arc,
+  .rw-hub,
+  .rw-hold-ring,
+  .rw-guide-rays,
+  .rw-guide-chevron,
+  .rw-coach-track,
+  .rw-coach-chev,
+  .rw-coach-hold-ring,
+  .rw-coach-release-ring,
+  .rw-coach-puck {
     transition: none;
+    animation: none;
   }
 }
 
