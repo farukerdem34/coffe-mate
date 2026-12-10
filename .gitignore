@@ -4,6 +4,7 @@ node_modules/
 .env
 .DS_Store
 dist/
-/.agents/skills
-/.claude/skills
+.agents/
+.claude/
+.serena/
 .worktrees/
