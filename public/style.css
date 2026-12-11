@@ -525,26 +525,15 @@
   opacity: 1;
 }
 
-.rw-overlay[data-coach="true"] {
-  pointer-events: none;
-}
-
-.rw-overlay[data-coach="true"] .rw-wheel,
-.rw-overlay[data-coach="true"] .rw-tabs {
-  pointer-events: none;
-}
-
 .rw-overlay[data-touch="true"] .rw-tabs {
   pointer-events: none;
 }
 
-.rw-overlay[data-touch="true"] .rw-tab:not([aria-selected="true"]),
-.rw-overlay[data-coach="true"] .rw-tab:not([aria-selected="true"]) {
+.rw-overlay[data-touch="true"] .rw-tab:not([aria-selected="true"]) {
   opacity: 0.45;
 }
 
-.rw-overlay[data-touch="true"] .rw-footer,
-.rw-overlay[data-coach="true"] .rw-footer {
+.rw-overlay[data-touch="true"] .rw-footer {
   display: none;
 }
 
@@ -702,7 +691,7 @@
   transition: opacity 150ms var(--ease-out);
 }
 
-.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-rays {
+.rw-overlay[data-hold="true"][data-has-target="false"] .rw-guide-rays {
   opacity: 1;
 }
 
@@ -715,11 +704,11 @@
   opacity: 0;
 }
 
-.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-chevron-1 {
+.rw-overlay[data-hold="true"][data-has-target="false"] .rw-guide-chevron-1 {
   animation: rw-chevron-wave 1.15s var(--ease-out) infinite;
 }
 
-.rw-overlay[data-hold="true"][data-has-target="false"][data-coach="false"] .rw-guide-chevron-2 {
+.rw-overlay[data-hold="true"][data-has-target="false"] .rw-guide-chevron-2 {
   animation: rw-chevron-wave 1.15s var(--ease-out) 0.16s infinite;
 }
 
@@ -804,175 +793,6 @@
 .rw-finger-puck-core {
   fill: var(--color-light);
   filter: drop-shadow(0 0 8px var(--rw-accent));
-}
-
-/* Non-text hold-and-slide coach animation (plays on quick tap on touch) */
-.rw-coach {
-  pointer-events: none;
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach {
-  opacity: 1;
-}
-
-.rw-coach-track {
-  stroke: var(--rw-accent);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-dasharray: 4 6;
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-track {
-  animation: rw-coach-track-anim 1.2s var(--ease-out) forwards;
-}
-
-.rw-coach-chev {
-  fill: none;
-  stroke: var(--rw-accent);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-chev-1 {
-  animation: rw-coach-chev-anim 1.2s var(--ease-out) forwards;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-chev-2 {
-  animation: rw-coach-chev-anim 1.2s var(--ease-out) 0.1s forwards;
-}
-
-.rw-coach-hold-ring {
-  fill: none;
-  stroke: var(--rw-accent);
-  stroke-width: 2.5;
-  transform-origin: 0 0;
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-hold-ring {
-  animation: rw-coach-hold-anim 1.2s var(--ease-out) forwards;
-}
-
-.rw-coach-release-ring {
-  fill: none;
-  stroke: var(--color-light);
-  stroke-width: 2.5;
-  transform-origin: 0 0;
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-release-ring {
-  animation: rw-coach-release-anim 1.2s var(--ease-out) forwards;
-}
-
-.rw-coach-puck {
-  opacity: 0;
-}
-
-.rw-overlay[data-coach="true"] .rw-coach-puck {
-  animation: rw-coach-puck-anim 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.rw-coach-puck-halo {
-  fill: color-mix(in oklab, var(--rw-accent) 26%, transparent);
-  stroke: var(--rw-accent);
-  stroke-width: 2.2;
-}
-
-.rw-coach-puck-core {
-  fill: var(--color-light);
-  filter: drop-shadow(0 0 10px var(--rw-accent));
-}
-
-@keyframes rw-coach-hold-anim {
-  0% {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-  12% {
-    opacity: 0.95;
-    transform: scale(1);
-  }
-  30% {
-    opacity: 0;
-    transform: scale(1.75);
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes rw-coach-track-anim {
-  0%, 16% {
-    opacity: 0;
-  }
-  30%, 72% {
-    opacity: 0.72;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes rw-coach-chev-anim {
-  0%, 18% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  36%, 64% {
-    opacity: 0.9;
-    transform: translateY(0);
-  }
-  85%, 100% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes rw-coach-puck-anim {
-  0% {
-    opacity: 0;
-    transform: translateY(0) scale(1.25);
-  }
-  12% {
-    opacity: 1;
-    transform: translateY(0) scale(0.86);
-  }
-  26% {
-    opacity: 1;
-    transform: translateY(0) scale(0.86);
-  }
-  62% {
-    opacity: 1;
-    transform: translateY(-128px) scale(0.92);
-  }
-  82% {
-    opacity: 1;
-    transform: translateY(-128px) scale(1.06);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-128px) scale(1.25);
-  }
-}
-
-@keyframes rw-coach-release-anim {
-  0%, 66% {
-    opacity: 0;
-    transform: scale(0.55);
-  }
-  78% {
-    opacity: 0.95;
-    transform: scale(1.1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.9);
-  }
 }
 
 .rw-wedge-emoji {

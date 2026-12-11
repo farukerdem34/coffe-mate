@@ -1,6 +1,6 @@
 // GTA 5-style radial selection wheel for switching Activity, Season, and Weather.
-// Touch devices use hold-and-slide-to-wedge exclusively with visual (non-text) guidance.
-// Desktop supports both press-drag-release and click/keyboard selection.
+// Supports both press-drag-release (hold-and-slide) and tap/click/keyboard selection
+// on touch and desktop devices.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const VIEWBOX_SIZE = 380;
@@ -11,8 +11,7 @@ const DEADZONE_PX = 28;
 const SLIDE_ACTIVATION_PX = 16;
 const HOLD_THRESHOLD_MS = 180;
 const CONFIRM_DELAY_MS = 135;
-const COACH_HIGHLIGHT_MS = 560;
-const COACH_DURATION_MS = 1220;
+const GHOST_CLICK_GUARD_MS = 350;
 
 function polarToCartesian(radius, angleDeg) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -89,17 +88,15 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
   let originY = 0;
   let hasSlid = false;
   let inCancelZone = false;
-  let coachMode = false;
   let confirming = false;
   let confirmTimer = null;
-  let coachTimer = null;
-  let coachHighlightTimer = null;
+  let suppressOverlayClickUntil = 0;
+  let suppressDocClickUntil = 0;
 
   let wedgeNodes = [];
   let tetherLineEl = null;
   let fingerPuckEl = null;
   let hubPointerEl = null;
-  let coachGroupEl = null;
 
   // Build top category switch tabs
   const tabButtons = new Map();
@@ -117,7 +114,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       btn.title = `${cat.label} (${idx + 1})`;
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (isTouchHold || coachMode) return;
+        if (isTouchHold || confirming || performance.now() < suppressOverlayClickUntil) return;
         setCategory(key);
       });
       tabsEl.appendChild(btn);
@@ -130,14 +127,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       window.clearTimeout(confirmTimer);
       confirmTimer = null;
     }
-    if (coachTimer !== null) {
-      window.clearTimeout(coachTimer);
-      coachTimer = null;
-    }
-    if (coachHighlightTimer !== null) {
-      window.clearTimeout(coachHighlightTimer);
-      coachHighlightTimer = null;
-    }
   }
 
   function getActiveItems() {
@@ -149,7 +138,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     overlayEl.dataset.touch = String(isTouchHold);
     overlayEl.dataset.hasTarget = String(highlightedIndex >= 0);
     overlayEl.dataset.cancelZone = String(inCancelZone);
-    overlayEl.dataset.coach = String(coachMode);
   }
 
   function updateHub() {
@@ -292,77 +280,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     return raysGroup;
   }
 
-  function buildCoachLayer() {
-    const group = createSvgEl("g", {
-      class: "rw-coach",
-      "aria-hidden": "true",
-    });
-
-    // Dashed luminous slide track from center out to ICON_R
-    const track = createSvgEl("line", {
-      x1: 0,
-      y1: -18,
-      x2: 0,
-      y2: -ICON_R,
-      class: "rw-coach-track",
-    });
-    group.appendChild(track);
-
-    // Directional chevrons along the coach track
-    for (let k = 0; k < 2; k++) {
-      const y = -58 - k * 24;
-      const chev = createSvgEl("path", {
-        d: `M -6 ${y + 6} L 0 ${y} L 6 ${y + 6}`,
-        class: `rw-coach-chev rw-coach-chev-${k + 1}`,
-      });
-      group.appendChild(chev);
-    }
-
-    // Hold ripple ring at center
-    const holdRipple = createSvgEl("circle", {
-      cx: 0,
-      cy: 0,
-      r: 22,
-      class: "rw-coach-hold-ring",
-    });
-    group.appendChild(holdRipple);
-
-    // Release ripple at target wedge (wrapped in translated group for iOS Safari SVG transform compatibility)
-    const releaseWrap = createSvgEl("g", {
-      transform: `translate(0 ${-ICON_R})`,
-    });
-    const releaseRipple = createSvgEl("circle", {
-      cx: 0,
-      cy: 0,
-      r: 18,
-      class: "rw-coach-release-ring",
-    });
-    releaseWrap.appendChild(releaseRipple);
-    group.appendChild(releaseWrap);
-
-    // Animated ghost finger puck (slides from 0,0 to 0,-ICON_R)
-    const puck = createSvgEl("g", { class: "rw-coach-puck" });
-    puck.appendChild(
-      createSvgEl("circle", {
-        cx: 0,
-        cy: 0,
-        r: 20,
-        class: "rw-coach-puck-halo",
-      }),
-    );
-    puck.appendChild(
-      createSvgEl("circle", {
-        cx: 0,
-        cy: 0,
-        r: 8.5,
-        class: "rw-coach-puck-core",
-      }),
-    );
-    group.appendChild(puck);
-
-    return group;
-  }
-
   function renderWedges() {
     svgEl.textContent = "";
     wedgeNodes = [];
@@ -450,8 +367,8 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
 
       g.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (isTouchHold || coachMode || confirming) return;
-        selectIndex(i);
+        if (isTouchHold || confirming || performance.now() < suppressOverlayClickUntil) return;
+        commitSelection(i, { withConfirmBeat: true });
       });
 
       svgEl.appendChild(g);
@@ -518,10 +435,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     tetherLayer.appendChild(fingerPuckEl);
     svgEl.appendChild(tetherLayer);
 
-    // Non-text hold-and-slide coach layer
-    coachGroupEl = buildCoachLayer();
-    svgEl.appendChild(coachGroupEl);
-
     updateWedgeClasses();
   }
 
@@ -569,42 +482,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     commitSelection(index, { withConfirmBeat: false });
   }
 
-  function playHoldSlideCoach() {
-    const items = getActiveItems();
-    if (!items.length || !coachGroupEl) {
-      close();
-      return;
-    }
-
-    // Pick a target wedge to demonstrate sliding to (prefer one not currently equipped)
-    const equippedId = currentValues[activeCategory];
-    let targetIdx = items.findIndex((it) => it.id !== equippedId);
-    if (targetIdx < 0) targetIdx = 0;
-
-    const targetDeg = targetIdx * (360 / items.length);
-    coachGroupEl.setAttribute("transform", `rotate(${targetDeg.toFixed(1)})`);
-
-    holdMode = false;
-    activePointerId = null;
-    inCancelZone = false;
-    coachMode = true;
-    setHighlighted(-1, { silent: true });
-    updateTetherVisual(0, 0, false);
-    syncOverlayDataset();
-
-    clearTimers();
-    coachHighlightTimer = window.setTimeout(() => {
-      if (!openState || !coachMode) return;
-      setHighlighted(targetIdx, { silent: true });
-      updateHubPointerForIndex(targetIdx);
-    }, COACH_HIGHLIGHT_MS);
-
-    coachTimer = window.setTimeout(() => {
-      if (!openState || !coachMode) return;
-      close();
-    }, COACH_DURATION_MS);
-  }
-
   function evaluatePoint(clientX, clientY) {
     const rect = wheelBoxEl.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
@@ -632,7 +509,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
   }
 
   function handlePointerMove(e) {
-    if (!openState || coachMode || confirming) return;
+    if (!openState || confirming) return;
 
     if (holdMode) {
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
@@ -680,19 +557,27 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       : { index: -1, inHub: false };
 
     if (isTouchHold) {
-      // Mobile / touch: hold-and-slide only (cannot tap to select)
+      // Mobile / touch: hold-and-slide commits immediately on release
       if (hasSlid && index >= 0) {
+        suppressDocClickUntil = performance.now() + GHOST_CLICK_GUARD_MS;
         commitSelection(index, { withConfirmBeat: true });
         return;
       }
       if (hasSlid && inHub) {
         // User intentionally slid back into center hub to cancel
+        suppressDocClickUntil = performance.now() + GHOST_CLICK_GUARD_MS;
         close();
         return;
       }
-      // User tapped or released without sliding to any wedge:
-      // Show non-text hold-and-slide visual coach animation!
-      playHoldSlideCoach();
+      // Quick tap without sliding: keep wheel open in tap-to-select mode
+      // and guard against the trailing synthetic click on iOS Safari.
+      suppressOverlayClickUntil = performance.now() + GHOST_CLICK_GUARD_MS;
+      holdMode = false;
+      isTouchHold = false;
+      activePointerId = null;
+      inCancelZone = false;
+      updateTetherVisual(0, 0, false);
+      updateHub();
       return;
     }
 
@@ -717,7 +602,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
   }
 
   function handleWheelScroll(e) {
-    if (!openState || isTouchHold || coachMode || confirming) return;
+    if (!openState || isTouchHold || confirming) return;
     e.preventDefault();
     const items = getActiveItems();
     if (items.length === 0) return;
@@ -739,7 +624,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
       return;
     }
 
-    if (coachMode || confirming) return;
+    if (confirming) return;
 
     if (e.key === "1" || e.key === "2" || e.key === "3") {
       const cat = categoryKeys[Number(e.key) - 1];
@@ -789,17 +674,42 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     }
   }
 
+  // Prevent iOS Safari from hijacking a hold-and-slide gesture as a page scroll
+  function handleTouchMove(e) {
+    if (openState && holdMode) {
+      e.preventDefault();
+    }
+  }
+
+  // Swallow trailing synthetic ghost clicks on iOS Safari after touch-hold close
+  function handleDocClickCapture(e) {
+    if (performance.now() < suppressDocClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
   // Listen on window so touch pointermove/pointerup still arrive when touch
   // starts on a trigger button underneath the overlay.
   window.addEventListener("pointermove", handlePointerMove);
   window.addEventListener("pointerup", handlePointerUp);
   window.addEventListener("pointercancel", handlePointerCancel);
+  window.addEventListener("touchmove", handleTouchMove, { passive: false });
+  document.addEventListener("click", handleDocClickCapture, true);
   overlayEl.addEventListener("wheel", handleWheelScroll, { passive: false });
   overlayEl.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("keydown", handleKeyDown);
 
   overlayEl.addEventListener("click", (e) => {
-    if (e.target === overlayEl && !isTouchHold) {
+    const isBackdropOrHub =
+      e.target === overlayEl || e.target === svgEl || e.target === wheelBoxEl;
+    if (
+      isBackdropOrHub &&
+      !isTouchHold &&
+      !confirming &&
+      performance.now() >= suppressOverlayClickUntil
+    ) {
+      suppressDocClickUntil = performance.now() + GHOST_CLICK_GUARD_MS;
       close();
     }
   });
@@ -822,7 +732,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     originY = typeof options.clientY === "number" ? options.clientY : 0;
     hasSlid = false;
     inCancelZone = false;
-    coachMode = false;
     confirming = false;
     openedAt = performance.now();
     openState = true;
@@ -850,7 +759,6 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     activePointerId = null;
     hasSlid = false;
     inCancelZone = false;
-    coachMode = false;
     confirming = false;
     highlightedIndex = -1;
     overlayEl.dataset.open = "false";

@@ -845,6 +845,11 @@ import { createRadialWheel } from "./wheel.js";
       btn.addEventListener("pointerdown", (e) => {
         if (e.button !== 0 && e.pointerType === "mouse") return;
         e.preventDefault();
+        try {
+          btn.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore if pointer capture is unsupported or already released
+        }
         radialWheel.open(cat, getCurrentWheelValues(), {
           hold: true,
           pointerType: e.pointerType,
