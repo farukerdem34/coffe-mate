@@ -582,7 +582,7 @@ export function createRadialWheel({ overlayEl, categories, onSelect }) {
     }
 
     // Desktop mouse hold-drag-release
-    if (hasSlid && index >= 0 && (heldMs >= HOLD_THRESHOLD_MS || hasSlid)) {
+    if (hasSlid && index >= 0 && heldMs >= HOLD_THRESHOLD_MS) {
       commitSelection(index, { withConfirmBeat: true });
       return;
     }
