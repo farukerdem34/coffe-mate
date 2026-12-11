@@ -324,7 +324,7 @@ export function recordMatch(
   const totalMatches = prev.totalMatches + 1;
 
   let currentStreak: number;
-  if (sameDay) {
+  if (sameDay && prev.dailyCount > 0) {
     currentStreak = Math.max(1, prev.currentStreak);
   } else if (
     prev.lastActiveDay !== null &&
@@ -382,7 +382,7 @@ export function recordMatch(
     lastActiveDay: today,
     dailyCount,
     lastCountedMatchAt: now,
-    streakPaused: prev.streakPaused,
+    streakPaused: false,
     weekKey,
     weeklyCount,
     badges,

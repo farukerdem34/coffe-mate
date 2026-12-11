@@ -209,6 +209,24 @@ test("gamification: pause does not resurrect dead streak; resume preserves pause
   const resumed = setStreakPaused(pausedWhileActive, false, twoWeeksLater);
   assert.equal(computeEffectiveStreak(resumed, twoWeeksLater), 2);
   assert.equal(resumed.dailyCount, 0);
+
+  // Matching later on the resume day increments the streak instead of staying flat
+  const matchedAfterResume = recordMatch(resumed, {
+    now: twoWeeksLater + 60_000,
+    armedSince: null,
+    hasMusic: false,
+  });
+  assert.equal(matchedAfterResume.currentStreak, 3);
+  assert.equal(matchedAfterResume.streakPaused, false);
+
+  // Case C: matching while still paused increments streak and unpauses automatically
+  const matchedWhilePaused = recordMatch(pausedWhileActive, {
+    now: twoWeeksLater,
+    armedSince: null,
+    hasMusic: false,
+  });
+  assert.equal(matchedWhilePaused.currentStreak, 3);
+  assert.equal(matchedWhilePaused.streakPaused, false);
 });
 
 test("room: plain HTTP /ws returns 426 and concurrent updates do not overwrite each other", async () => {
