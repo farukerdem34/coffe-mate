@@ -108,7 +108,12 @@ export class BreakRoom {
 
   private async commitState(next: BreakState): Promise<BreakState> {
     this.state = next;
-    await this.ctx.storage.put(STATE_KEY, next);
+    try {
+      await this.ctx.storage.put(STATE_KEY, next);
+    } catch (error) {
+      this.state = null;
+      throw error;
+    }
     return next;
   }
 

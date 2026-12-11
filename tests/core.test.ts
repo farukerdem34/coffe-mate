@@ -368,3 +368,52 @@ test("atmosphere: defaults by calendar season, sanitizes invalid input, and pers
     weather: "rainy",
   });
 });
+
+test("room: clears cached state when storage.put fails", async () => {
+  const { ctx } = makeMockDOState();
+  const env = makeEnv();
+  const room = new BreakRoom(ctx, env);
+
+  // Seed initial persisted state
+  const initRes = await room.fetch(
+    new Request("https://example.com/api/status", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer secret-token-a",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ status: "coffee" }),
+    }),
+  );
+  assert.equal(initRes.status, 200);
+
+  // Simulate a transient storage failure on the next write
+  const originalPut = ctx.storage.put;
+  ctx.storage.put = async () => {
+    throw new Error("storage unavailable");
+  };
+
+  await assert.rejects(
+    room.fetch(
+      new Request("https://example.com/api/status", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer secret-token-a",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "gym" }),
+      }),
+    ),
+    /storage unavailable/,
+  );
+
+  // Restore storage and confirm the failed write did not pollute memory
+  ctx.storage.put = originalPut;
+  const checkRes = await room.fetch(
+    new Request("https://example.com/api/status", {
+      headers: { Authorization: "Bearer secret-token-a" },
+    }),
+  );
+  const checkBody = (await checkRes.json()) as { me: { status: string } };
+  assert.equal(checkBody.me.status, "coffee");
+});
