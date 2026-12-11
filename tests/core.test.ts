@@ -19,7 +19,12 @@ import {
   parseBreakState,
   parseYouTubeVideoId,
 } from "../src/state.ts";
-import { BreakRoom } from "../src/room.ts";
+import { sendBreakMatchNotification } from "../src/notify.ts";
+import {
+  BreakRoom,
+  WS_CLOSE_AUTH_TIMEOUT,
+  WS_CLOSE_UNAUTHORIZED,
+} from "../src/room.ts";
 import type { Env } from "../src/types.ts";
 
 // Cloudflare Workers exposes crypto.subtle.timingSafeEqual; polyfill in Node for tests.
@@ -435,4 +440,136 @@ test("room: clears cached state when storage.put fails", async () => {
   );
   const checkBody = (await checkRes.json()) as { me: { status: string } };
   assert.equal(checkBody.me.status, "coffee");
+});
+
+function makeMockWebSocket(initialAttachment: unknown = null) {
+  let attachment: unknown = initialAttachment;
+  const sent: string[] = [];
+  let closedWith: { code?: number; reason?: string } | null = null;
+  const ws = {
+    serializeAttachment(value: unknown): void {
+      attachment = structuredClone(value);
+    },
+    deserializeAttachment(): unknown {
+      return attachment;
+    },
+    send(data: string): void {
+      sent.push(data);
+    },
+    close(code?: number, reason?: string): void {
+      closedWith = { code, reason };
+    },
+  };
+  return {
+    ws: ws as unknown as WebSocket,
+    sent,
+    getClosed: () => closedWith,
+  };
+}
+
+test("room: WebSocket auth, duplicate guard, timeout alarm, and broadcast", async () => {
+  const { ctx, sockets } = makeMockDOState();
+  const env = makeEnv();
+  const room = new BreakRoom(ctx, env);
+
+  // 1. Invalid token -> closes with 4001 and sends nothing
+  const bad = makeMockWebSocket({ userId: null, connectedAt: Date.now() });
+  sockets.push(bad.ws);
+  await room.webSocketMessage(
+    bad.ws,
+    JSON.stringify({ type: "auth", token: "wrong" }),
+  );
+  assert.equal(bad.getClosed()?.code, WS_CLOSE_UNAUTHORIZED);
+  assert.equal(bad.sent.length, 0);
+
+  // 2. Valid token with concurrent duplicate auth message -> sends initial state once
+  const good = makeMockWebSocket({ userId: null, connectedAt: Date.now() });
+  sockets.push(good.ws);
+  const authMsg = JSON.stringify({ type: "auth", token: "secret-token-a" });
+  await Promise.all([
+    room.webSocketMessage(good.ws, authMsg),
+    room.webSocketMessage(good.ws, authMsg),
+  ]);
+  assert.equal(good.getClosed(), null);
+  assert.equal(good.sent.length, 1);
+  const initial = JSON.parse(good.sent[0]!) as Record<string, unknown>;
+  assert.equal(initial.type, "state");
+  assert.equal("action" in initial, false);
+  assert.equal("actor" in initial, false);
+
+  // 3. Mutation broadcasts to authenticated socket
+  const res = await room.fetch(
+    new Request("https://example.com/api/status", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer secret-token-b",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ status: "reading" }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  assert.equal(good.sent.length, 2);
+  const pushed = JSON.parse(good.sent[1]!) as {
+    state: { partner: { status: string } };
+  };
+  assert.equal(pushed.state.partner.status, "reading");
+
+  // 4. Stale unauthenticated socket is closed by alarm() with 4008
+  const stale = makeMockWebSocket({
+    userId: null,
+    connectedAt: Date.now() - 20_000,
+  });
+  sockets.push(stale.ws);
+  await room.alarm();
+  assert.equal(stale.getClosed()?.code, WS_CLOSE_AUTH_TIMEOUT);
+  assert.equal(good.getClosed(), null);
+});
+
+test("notify: sends Telegram message and never throws on errors", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; body: string }> = [];
+
+  try {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: String(init?.body ?? "") });
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    // Missing credentials -> skips fetch
+    await sendBreakMatchNotification(makeEnv());
+    assert.equal(calls.length, 0);
+
+    // Valid credentials -> posts to Telegram sendMessage
+    await sendBreakMatchNotification(
+      makeEnv({ TELEGRAM_BOT_TOKEN: "bot123", TELEGRAM_CHAT_ID: "-10042" }),
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(
+      calls[0]!.url,
+      "https://api.telegram.org/botbot123/sendMessage",
+    );
+    assert.equal(JSON.parse(calls[0]!.body).chat_id, "-10042");
+
+    // Non-OK response -> logged, never throws
+    globalThis.fetch = (async () =>
+      new Response("bad request", { status: 400 })) as typeof fetch;
+    await assert.doesNotReject(() =>
+      sendBreakMatchNotification(
+        makeEnv({ TELEGRAM_BOT_TOKEN: "bot123", TELEGRAM_CHAT_ID: "-10042" }),
+      ),
+    );
+
+    // Network error -> logged, never throws
+    globalThis.fetch = (async () => {
+      throw new Error("network down");
+    }) as typeof fetch;
+    await assert.doesNotReject(() =>
+      sendBreakMatchNotification(
+        makeEnv({ TELEGRAM_BOT_TOKEN: "bot123", TELEGRAM_CHAT_ID: "-10042" }),
+      ),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
