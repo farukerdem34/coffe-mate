@@ -20,7 +20,6 @@ import type {
   Env,
   Season,
   StatusResponse,
-  ToggleAction,
   ToggleResponse,
   UserExtras,
   UserId,
@@ -54,16 +53,21 @@ export function jsonResponse(
 interface StateMessage {
   type: "state";
   state: StatusResponse;
-  action: ToggleAction | null;
-  actor: UserId | null;
+}
+
+interface WsAttachment {
+  userId: UserId | null;
+  connectedAt: number;
 }
 
 /**
- * Single-instance room: holds both users' WebSockets and persists state in
- * Durable Object storage so concurrent mutations cannot overwrite each other.
+ * Single-instance room: holds both users' WebSockets via Hibernation API and
+ * persists state in Durable Object storage so concurrent mutations cannot
+ * overwrite each other.
  */
 export class BreakRoom {
-  private clients = new Map<WebSocket, UserId>();
+  private authInFlight = new WeakSet<WebSocket>();
+  private closedSockets = new WeakSet<WebSocket>();
   private state: BreakState | null = null;
   private ctx: DurableObjectState;
   private env: Env;
@@ -127,9 +131,16 @@ export class BreakRoom {
     return this.handleApiRequest(request, url.pathname);
   }
 
-  // --- WebSocket: auth via first message, then pure broadcast channel ---
+  // --- WebSocket: hibernatable sockets, auth via first message, pure broadcast ---
 
-  private handleWebSocket(request: Request): Response {
+  private async scheduleAuthSweep(deadline: number): Promise<void> {
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || deadline < existing) {
+      await this.ctx.storage.setAlarm(deadline);
+    }
+  }
+
+  private async handleWebSocket(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected WebSocket", { status: 426 });
     }
@@ -137,88 +148,127 @@ export class BreakRoom {
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
-    server.accept();
-
-    let authenticated = false;
-    const authTimer = setTimeout(() => {
-      if (!authenticated) {
-        server.close(WS_CLOSE_AUTH_TIMEOUT, "auth timeout");
-      }
-    }, AUTH_TIMEOUT_MS);
-
-    server.addEventListener("message", async (event) => {
-      if (authenticated) {
-        return; // clients never need to send anything after auth
-      }
-
-      let userId: UserId | null = null;
-      try {
-        const msg: unknown = JSON.parse(String(event.data));
-        if (
-          typeof msg === "object" &&
-          msg !== null &&
-          (msg as Record<string, unknown>).type === "auth" &&
-          typeof (msg as Record<string, unknown>).token === "string"
-        ) {
-          userId = await authenticateToken(
-            (msg as { token: string }).token,
-            this.env,
-          );
-        }
-      } catch {
-        // fall through to close below
-      }
-
-      if (!userId) {
-        server.close(WS_CLOSE_UNAUTHORIZED, "unauthorized");
-        return;
-      }
-
-      authenticated = true;
-      clearTimeout(authTimer);
-      this.clients.set(server, userId);
-
-      const state = await this.getState();
-      this.sendState(server, userId, state, null, null);
-    });
-
-    const cleanup = () => {
-      clearTimeout(authTimer);
-      this.clients.delete(server);
-    };
-    server.addEventListener("close", cleanup);
-    server.addEventListener("error", cleanup);
+    const now = Date.now();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({
+      userId: null,
+      connectedAt: now,
+    } satisfies WsAttachment);
+    await this.scheduleAuthSweep(now + AUTH_TIMEOUT_MS);
 
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(
+    ws: WebSocket,
+    message: string | ArrayBuffer,
+  ): Promise<void> {
+    const att = ws.deserializeAttachment() as WsAttachment | null;
+    if (att?.userId || this.authInFlight.has(ws) || this.closedSockets.has(ws)) {
+      return; // clients never need to send anything after auth
+    }
+
+    this.authInFlight.add(ws);
+    let userId: UserId | null = null;
+    try {
+      const raw = typeof message === "string" ? message : "";
+      const msg: unknown = JSON.parse(raw);
+      if (
+        typeof msg === "object" &&
+        msg !== null &&
+        (msg as Record<string, unknown>).type === "auth" &&
+        typeof (msg as Record<string, unknown>).token === "string"
+      ) {
+        userId = await authenticateToken(
+          (msg as { token: string }).token,
+          this.env,
+        );
+      }
+    } catch {
+      // fall through to close below
+    } finally {
+      this.authInFlight.delete(ws);
+    }
+
+    if (this.closedSockets.has(ws)) {
+      return;
+    }
+
+    if (!userId) {
+      ws.close(WS_CLOSE_UNAUTHORIZED, "unauthorized");
+      return;
+    }
+
+    ws.serializeAttachment({
+      userId,
+      connectedAt: att?.connectedAt ?? Date.now(),
+    } satisfies WsAttachment);
+
+    const state = await this.getState();
+    if (!this.closedSockets.has(ws)) {
+      this.sendState(ws, userId, state);
+    }
+  }
+
+  webSocketClose(ws: WebSocket): void {
+    this.closedSockets.add(ws);
+    this.authInFlight.delete(ws);
+  }
+
+  webSocketError(ws: WebSocket): void {
+    this.closedSockets.add(ws);
+    this.authInFlight.delete(ws);
+  }
+
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let nextDeadline: number | null = null;
+
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as WsAttachment | null;
+      if (!att || att.userId) {
+        continue;
+      }
+      const deadline = att.connectedAt + AUTH_TIMEOUT_MS;
+      if (now >= deadline) {
+        try {
+          ws.close(WS_CLOSE_AUTH_TIMEOUT, "auth timeout");
+        } catch {
+          // already closed
+        }
+      } else {
+        nextDeadline =
+          nextDeadline === null ? deadline : Math.min(nextDeadline, deadline);
+      }
+    }
+
+    if (nextDeadline !== null) {
+      await this.ctx.storage.setAlarm(nextDeadline);
+    }
   }
 
   private sendState(
     socket: WebSocket,
     userId: UserId,
     state: BreakState,
-    action: ToggleAction | null,
-    actor: UserId | null,
   ): void {
     const message: StateMessage = {
       type: "state",
       state: toStatusResponse(state, userId, this.env),
-      action,
-      actor,
     };
     try {
       socket.send(JSON.stringify(message));
     } catch {
-      this.clients.delete(socket);
+      // socket already closed
     }
   }
 
-  private broadcast(
-    state: BreakState,
-    action: ToggleAction | null,
-    actor: UserId | null,
-  ): void {
-    for (const [socket, userId] of this.clients) {
-      this.sendState(socket, userId, state, action, actor);
+  private broadcast(state: BreakState): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      const att = socket.deserializeAttachment() as WsAttachment | null;
+      if (att?.userId) {
+        this.sendState(socket, att.userId, state);
+      }
     }
   }
 
@@ -249,7 +299,7 @@ export class BreakRoom {
         const state = await this.commitState(
           applyUserUpdate(current, userId, extras),
         );
-        this.broadcast(state, null, userId);
+        this.broadcast(state);
         return jsonResponse(toStatusResponse(state, userId, this.env));
       }
 
@@ -268,7 +318,7 @@ export class BreakRoom {
       const current = await this.getState();
       const { state: next, action } = applyToggleUserBreak(current, userId);
       const state = await this.commitState(next);
-      this.broadcast(state, action, userId);
+      this.broadcast(state);
 
       if (action === "matched") {
         this.ctx.waitUntil(sendBreakMatchNotification(this.env));
@@ -306,7 +356,7 @@ export class BreakRoom {
       const state = await this.commitState(
         applyStreakPaused(current, (body as { paused: boolean }).paused),
       );
-      this.broadcast(state, null, userId);
+      this.broadcast(state);
       return jsonResponse(toStatusResponse(state, userId, this.env));
     }
 
@@ -326,7 +376,7 @@ export class BreakRoom {
       const state = await this.commitState(
         applyAtmosphereUpdate(current, update),
       );
-      this.broadcast(state, null, userId);
+      this.broadcast(state);
       return jsonResponse(toStatusResponse(state, userId, this.env));
     }
 

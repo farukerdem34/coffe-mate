@@ -45,6 +45,8 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
 
 function makeMockDOState(initial: Record<string, unknown> = {}) {
   const store = new Map<string, unknown>(Object.entries(initial));
+  const sockets: WebSocket[] = [];
+  let scheduledAlarm: number | null = null;
   const ctx = {
     storage: {
       async get<T>(key: string): Promise<T | undefined> {
@@ -53,13 +55,30 @@ function makeMockDOState(initial: Record<string, unknown> = {}) {
       async put(key: string, value: unknown): Promise<void> {
         store.set(key, structuredClone(value));
       },
+      async getAlarm(): Promise<number | null> {
+        return scheduledAlarm;
+      },
+      async setAlarm(time: number): Promise<void> {
+        scheduledAlarm = time;
+      },
+    },
+    acceptWebSocket(ws: WebSocket): void {
+      sockets.push(ws);
+    },
+    getWebSockets(): WebSocket[] {
+      return sockets;
     },
     async blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T> {
       return fn();
     },
     waitUntil(_promise: Promise<unknown>): void {},
   };
-  return { ctx: ctx as unknown as DurableObjectState, store };
+  return {
+    ctx: ctx as unknown as DurableObjectState,
+    store,
+    sockets,
+    getAlarm: () => scheduledAlarm,
+  };
 }
 
 test("auth: authenticates valid tokens and rejects invalid/missing ones", async () => {
