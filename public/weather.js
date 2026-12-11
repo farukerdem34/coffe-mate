@@ -1069,9 +1069,6 @@ export function createWeatherSystem({
     getWindStrength() {
       return windStrength;
     },
-    getState() {
-      return { season: currentSeason, weather: currentWeather };
-    },
     dispose() {
       scene.remove(root);
       const disposedGeos = new Set();
