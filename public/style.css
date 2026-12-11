@@ -1321,6 +1321,14 @@
   font-size: var(--text-xs);
 }
 
+/* Prevent iOS Safari auto-zoom on input focus (requires computed font-size >= 16px) */
+@media (pointer: coarse) {
+  .message-input,
+  .music-input {
+    font-size: var(--text-md);
+  }
+}
+
 .music-track {
   flex: 1;
   min-width: 0;
