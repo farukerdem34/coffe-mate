@@ -205,7 +205,8 @@ import { createRadialWheel } from "./wheel.js";
   let matchBannerTimerId = null;
   let isFetchingStatus = false;
   let isToggling = false;
-  let isSettingStatus = false;
+  let isSavingMessage = false;
+  let isSavingMusic = false;
   let isSettingAtmosphere = false;
   let isTogglingFreeze = false;
   let figures = null;
@@ -961,12 +962,12 @@ import { createRadialWheel } from "./wheel.js";
   }
 
   async function handleStatusChange(status) {
-    if (isSettingStatus) return;
-    isSettingStatus = true;
-    try {
-      await postExtras({ status }, "Durum güncellenemedi. Lütfen tekrar dene.");
-    } finally {
-      isSettingStatus = false;
+    const ok = await postExtras(
+      { status },
+      "Durum güncellenemedi. Lütfen tekrar dene.",
+    );
+    if (!ok && currentState?.me?.status) {
+      updateStatusTrigger(currentState.me.status);
     }
   }
 
@@ -990,8 +991,8 @@ import { createRadialWheel } from "./wheel.js";
 
   messageForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (isSettingStatus) return;
-    isSettingStatus = true;
+    if (isSavingMessage) return;
+    isSavingMessage = true;
     messageSubmit.disabled = true;
     const text = messageInput.value;
     try {
@@ -1006,14 +1007,14 @@ import { createRadialWheel } from "./wheel.js";
         }
       }
     } finally {
-      isSettingStatus = false;
+      isSavingMessage = false;
       messageSubmit.disabled = false;
     }
   });
 
   musicSaveEl.addEventListener("click", async () => {
-    if (isSettingStatus) return;
-    isSettingStatus = true;
+    if (isSavingMusic) return;
+    isSavingMusic = true;
     musicSaveEl.disabled = true;
     try {
       const ok = await postExtras(
@@ -1022,7 +1023,7 @@ import { createRadialWheel } from "./wheel.js";
       );
       if (ok) musicInput.value = "";
     } finally {
-      isSettingStatus = false;
+      isSavingMusic = false;
       musicSaveEl.disabled = false;
     }
   });
