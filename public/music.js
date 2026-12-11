@@ -128,3 +128,16 @@ export function seekTo(seconds) {
   player.seekTo?.(seconds, true);
   progressHandler?.(readSnapshot());
 }
+
+export function stopPlayback() {
+  stopProgressLoop();
+  pendingVideoId = null;
+  if (player) {
+    try {
+      player.pauseVideo?.();
+    } catch {
+      // Ignore if player iframe is not ready
+    }
+  }
+  stateChangeHandler?.(false);
+}

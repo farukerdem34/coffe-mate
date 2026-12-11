@@ -1,5 +1,5 @@
 import { createFigureScene, SEASONS, USER_STATUSES, WEATHERS } from "./figures.js";
-import { playVideo, seekTo, togglePlayback } from "./music.js";
+import { playVideo, seekTo, stopPlayback, togglePlayback } from "./music.js";
 import { createRadialWheel } from "./wheel.js";
 
 (() => {
@@ -305,8 +305,16 @@ import { createRadialWheel } from "./wheel.js";
   function showLockView(errorMessage) {
     stopPolling();
     closeWebSocket();
+    stopPlayback();
+    if (ytPlayerWrapEl) ytPlayerWrapEl.hidden = true;
     closeGamifyModal();
     radialWheel?.close();
+    document.body.classList.remove("earthquake");
+    if (figures) {
+      figures.dispose();
+      figures = null;
+    }
+    figuresInitialized = false;
     currentState = null;
     mainView.hidden = true;
     lockView.hidden = false;
