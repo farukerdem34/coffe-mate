@@ -270,6 +270,15 @@ function buildBubbleShellGeometry(w, h, tailH) {
   return geo;
 }
 
+function createBubbleTexture(canvas) {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
 function createSpeechBubble() {
   const group = new THREE.Group();
   group.visible = false;
@@ -298,11 +307,7 @@ function createSpeechBubble() {
   canvas.width = 1024;
   canvas.height = 256;
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = false;
+  const texture = createBubbleTexture(canvas);
 
   const textMat = new THREE.MeshBasicMaterial({
     map: texture,
@@ -388,7 +393,8 @@ function drawSpeechBubble(bubble, text) {
   const lineHeight = 76;
   const canvasH = Math.max(152, lines.length * lineHeight + 68);
 
-  if (canvas.width !== canvasW || canvas.height !== canvasH) {
+  const sizeChanged = canvas.width !== canvasW || canvas.height !== canvasH;
+  if (sizeChanged) {
     canvas.width = canvasW;
     canvas.height = canvasH;
   }
@@ -403,7 +409,18 @@ function drawSpeechBubble(bubble, text) {
     ctx.fillText(line, canvasW / 2, startY + idx * lineHeight);
   });
 
-  bubble.texture.needsUpdate = true;
+  if (sizeChanged) {
+    // WebGL2 allocates CanvasTexture with immutable texStorage2D; resizing the
+    // canvas without replacing the texture fails texSubImage2D on the GPU.
+    const oldTexture = bubble.texture;
+    const nextTexture = createBubbleTexture(canvas);
+    bubble.texture = nextTexture;
+    bubble.textMat.map = nextTexture;
+    bubble.textMat.needsUpdate = true;
+    oldTexture.dispose();
+  } else {
+    bubble.texture.needsUpdate = true;
+  }
 
   // Map canvas dimensions to clean world units; short messages get a compact pill.
   const pxToWorld = 1 / 460;
