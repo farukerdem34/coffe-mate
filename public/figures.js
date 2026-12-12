@@ -17,6 +17,7 @@ export const USER_STATUSES = [
   "tennis",
   "gaming",
   "metrobus",
+  "chess",
 ];
 
 const REDUCED_MOTION = window.matchMedia(
@@ -734,6 +735,363 @@ function buildMiniMonitor() {
   monitor.add(screen);
 
   return monitor;
+}
+
+function chessBoardTexture() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext("2d");
+
+  const cell = size / 8;
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const isLight = (row + col) % 2 === 0;
+      g.fillStyle = isLight ? "#f0e1c6" : "#6b4328";
+      g.fillRect(col * cell, row * cell, cell, cell);
+    }
+  }
+
+  // Subtle wood grain lines across the board
+  g.fillStyle = "rgba(40, 20, 8, 0.055)";
+  for (let y = 0; y < size; y += 6) {
+    g.fillRect(0, y, size, 2);
+  }
+
+  // Crisp brass inlay border
+  g.strokeStyle = "rgba(218, 180, 102, 0.72)";
+  g.lineWidth = 4;
+  g.strokeRect(2, 2, size - 4, size - 4);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+const CHESS_CYCLE_SEC = 5.6;
+
+function chessMoveState(t) {
+  const cycleIndex = Math.floor(t / CHESS_CYCLE_SEC);
+  const phase = (t % CHESS_CYCLE_SEC) / CHESS_CYCLE_SEC; // 0..1
+  const isWhiteTurn = phase < 0.5;
+  const local = isWhiteTurn ? phase * 2 : (phase - 0.5) * 2; // 0..1 within turn
+  // 0..0.52 = pondering, 0.52..0.86 = piece moves in arc, 0.86..1.0 = clock press & settle
+  const rawMove = THREE.MathUtils.clamp((local - 0.52) / 0.34, 0, 1);
+  const moveU = rawMove * rawMove * (3 - 2 * rawMove); // smoothstep
+  const reach =
+    local >= 0.42 && local <= 0.94
+      ? Math.sin(((local - 0.42) / 0.52) * Math.PI)
+      : 0;
+  const reverse = cycleIndex % 2 === 1;
+  return { isWhiteTurn, local, moveU, reach, reverse };
+}
+
+function buildChessSet({ collab = false } = {}) {
+  const group = new THREE.Group();
+
+  const walnutMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4f301c,
+    roughness: 0.42,
+    metalness: 0.04,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.28,
+  });
+  const brassMat = mat(0xd4af5a, 0.3, 0.78);
+  const ivoryMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf7efe0,
+    roughness: 0.32,
+    metalness: 0.02,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.24,
+  });
+  const ebonyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x26211f,
+    roughness: 0.3,
+    metalness: 0.05,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.22,
+  });
+
+  // Turned wooden pedestal table (LatheGeometry)
+  const pedestalProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.22, 0.0),
+    new THREE.Vector2(0.21, 0.032),
+    new THREE.Vector2(0.11, 0.075),
+    new THREE.Vector2(0.055, 0.14),
+    new THREE.Vector2(0.046, 0.34),
+    new THREE.Vector2(0.085, 0.41),
+    new THREE.Vector2(0.16, 0.47),
+    new THREE.Vector2(0.16, 0.495),
+    new THREE.Vector2(0.0, 0.495),
+  ];
+  const pedestal = new THREE.Mesh(
+    new THREE.LatheGeometry(pedestalProfile, 20),
+    walnutMat,
+  );
+  group.add(pedestal);
+
+  // Tabletop frame + brass inlay lip
+  const frameY = 0.52;
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.052, 0.68),
+    walnutMat,
+  );
+  frame.position.y = frameY;
+  group.add(frame);
+
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.585, 0.008, 0.585),
+    brassMat,
+  );
+  trim.position.y = frameY + 0.024;
+  group.add(trim);
+
+  // 8x8 procedural chessboard surface
+  const boardSize = 0.56;
+  const boardY = frameY + 0.029;
+  const boardTex = chessBoardTexture();
+  const boardMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(boardSize, boardSize),
+    new THREE.MeshStandardMaterial({
+      map: boardTex,
+      roughness: 0.38,
+      metalness: 0.04,
+    }),
+  );
+  boardMesh.rotation.x = -Math.PI / 2;
+  boardMesh.position.y = boardY;
+  group.add(boardMesh);
+
+  // Shared LatheGeometry profiles for Staunton chess pieces
+  const pawnGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.022, 0.0),
+      new THREE.Vector2(0.02, 0.012),
+      new THREE.Vector2(0.013, 0.024),
+      new THREE.Vector2(0.009, 0.046),
+      new THREE.Vector2(0.014, 0.052),
+      new THREE.Vector2(0.015, 0.064),
+      new THREE.Vector2(0.009, 0.073),
+      new THREE.Vector2(0.0, 0.075),
+    ],
+    14,
+  );
+  const rookGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.025, 0.0),
+      new THREE.Vector2(0.022, 0.016),
+      new THREE.Vector2(0.015, 0.03),
+      new THREE.Vector2(0.014, 0.07),
+      new THREE.Vector2(0.022, 0.078),
+      new THREE.Vector2(0.022, 0.095),
+      new THREE.Vector2(0.015, 0.095),
+      new THREE.Vector2(0.015, 0.088),
+      new THREE.Vector2(0.0, 0.088),
+    ],
+    14,
+  );
+  const bishopGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.024, 0.0),
+      new THREE.Vector2(0.021, 0.016),
+      new THREE.Vector2(0.014, 0.034),
+      new THREE.Vector2(0.011, 0.066),
+      new THREE.Vector2(0.018, 0.084),
+      new THREE.Vector2(0.011, 0.102),
+      new THREE.Vector2(0.006, 0.109),
+      new THREE.Vector2(0.0, 0.111),
+    ],
+    14,
+  );
+  const queenGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.026, 0.0),
+      new THREE.Vector2(0.023, 0.018),
+      new THREE.Vector2(0.015, 0.038),
+      new THREE.Vector2(0.012, 0.082),
+      new THREE.Vector2(0.022, 0.102),
+      new THREE.Vector2(0.014, 0.112),
+      new THREE.Vector2(0.008, 0.122),
+      new THREE.Vector2(0.0, 0.124),
+    ],
+    16,
+  );
+  const kingGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.028, 0.0),
+      new THREE.Vector2(0.025, 0.018),
+      new THREE.Vector2(0.016, 0.04),
+      new THREE.Vector2(0.013, 0.09),
+      new THREE.Vector2(0.023, 0.112),
+      new THREE.Vector2(0.016, 0.124),
+      new THREE.Vector2(0.0, 0.126),
+    ],
+    16,
+  );
+  const crossVGeo = new THREE.BoxGeometry(0.006, 0.024, 0.006);
+  const crossHGeo = new THREE.BoxGeometry(0.018, 0.006, 0.006);
+
+  const pieceGeos = {
+    pawn: pawnGeo,
+    rook: rookGeo,
+    bishop: bishopGeo,
+    queen: queenGeo,
+    king: kingGeo,
+  };
+
+  const cell = boardSize / 8;
+  const squarePos = (col, row) => ({
+    x: (col - 3.5) * cell,
+    z: (row - 3.5) * cell,
+  });
+
+  function makePiece(type, isWhite) {
+    const pieceMat = isWhite ? ivoryMat : ebonyMat;
+    if (type !== "king") {
+      return new THREE.Mesh(pieceGeos[type], pieceMat);
+    }
+    const kingGroup = new THREE.Group();
+    kingGroup.add(new THREE.Mesh(kingGeo, pieceMat));
+    const v = new THREE.Mesh(crossVGeo, pieceMat);
+    v.position.y = 0.136;
+    const h = new THREE.Mesh(crossHGeo, pieceMat);
+    h.position.y = 0.14;
+    kingGroup.add(v, h);
+    return kingGroup;
+  }
+
+  // Static mid-game layout: White on rows 5-7 (-z / near player), Black on rows 0-2 (+z / opposite)
+  const staticPieces = [
+    ["king", true, 6, 7],
+    ["rook", true, 5, 7],
+    ["bishop", true, 2, 5],
+    ["pawn", true, 5, 6],
+    ["pawn", true, 6, 6],
+    ["pawn", true, 4, 4],
+    ["pawn", true, 1, 5],
+    ["king", false, 6, 0],
+    ["rook", false, 3, 0],
+    ["queen", false, 2, 1],
+    ["pawn", false, 5, 1],
+    ["pawn", false, 6, 2],
+    ["pawn", false, 3, 3],
+    ["pawn", false, 1, 2],
+  ];
+  for (const [type, isWhite, col, row] of staticPieces) {
+    const p = makePiece(type, isWhite);
+    const pos = squarePos(col, row);
+    p.position.set(pos.x, boardY, pos.z);
+    group.add(p);
+  }
+
+  // Animated pieces (white queen & black bishop) that glide in parabolic arcs
+  const whiteFrom = squarePos(3, 5);
+  const whiteTo = squarePos(5, 3);
+  const activeWhite = makePiece("queen", true);
+  activeWhite.position.set(whiteFrom.x, boardY, whiteFrom.z);
+  group.add(activeWhite);
+
+  const blackFrom = squarePos(4, 1);
+  const blackTo = squarePos(2, 3);
+  const activeBlack = makePiece("bishop", false);
+  activeBlack.position.set(blackFrom.x, boardY, blackFrom.z);
+  group.add(activeBlack);
+
+  // Mini wooden chess clock resting beside the board
+  const clockGroup = new THREE.Group();
+  const clockBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.085, 0.056, 0.16),
+    walnutMat,
+  );
+  clockBody.position.y = 0.028;
+  clockGroup.add(clockBody);
+
+  const dialGeo = new THREE.CircleGeometry(0.02, 14);
+  const dialMat = mat(0xf7f1e1, 0.5);
+  const handGeo = new THREE.BoxGeometry(0.004, 0.015, 0.003);
+  const handMat = mat(0x2a2320, 0.6);
+  for (const dz of [-0.038, 0.038]) {
+    const dial = new THREE.Mesh(dialGeo, dialMat);
+    dial.rotation.y = Math.PI / 2;
+    dial.position.set(0.0435, 0.03, dz);
+    clockGroup.add(dial);
+
+    const hand = new THREE.Mesh(handGeo, handMat);
+    hand.rotation.y = Math.PI / 2;
+    hand.rotation.x = dz < 0 ? 0.55 : -0.8;
+    hand.position.set(0.045, 0.034, dz);
+    clockGroup.add(hand);
+  }
+
+  const plungerGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.018, 12);
+  const plungerWhite = new THREE.Mesh(plungerGeo, brassMat);
+  plungerWhite.position.set(0, 0.064, -0.038);
+  const plungerBlack = new THREE.Mesh(plungerGeo, brassMat);
+  plungerBlack.position.set(0, 0.064, 0.038);
+  clockGroup.add(plungerWhite, plungerBlack);
+
+  clockGroup.position.set(0.305, frameY + 0.026, 0);
+  if (collab) {
+    clockGroup.position.set(0.305, frameY + 0.026, 0.14);
+  }
+  group.add(clockGroup);
+
+  group.traverse((child) => {
+    if (child.isMesh && child.material && !child.material.transparent) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+
+  return {
+    group,
+    boardY,
+    activeWhite,
+    whiteFrom,
+    whiteTo,
+    activeBlack,
+    blackFrom,
+    blackTo,
+    plungerWhite,
+    plungerBlack,
+  };
+}
+
+function animateChessSet(chessSet, t) {
+  const { isWhiteTurn, local, moveU, reverse } = chessMoveState(t);
+
+  // White piece moves during first half of cycle; rests at end position during second half
+  const wProgress = isWhiteTurn ? moveU : 1;
+  const wT = reverse ? 1 - wProgress : wProgress;
+  const wArc = isWhiteTurn ? Math.sin(moveU * Math.PI) * 0.13 : 0;
+  chessSet.activeWhite.position.set(
+    THREE.MathUtils.lerp(chessSet.whiteFrom.x, chessSet.whiteTo.x, wT),
+    chessSet.boardY + wArc,
+    THREE.MathUtils.lerp(chessSet.whiteFrom.z, chessSet.whiteTo.z, wT),
+  );
+
+  // Black piece moves during second half of cycle; rests at start/end during first half
+  const bProgress = isWhiteTurn ? 0 : moveU;
+  const bT = reverse ? 1 - bProgress : bProgress;
+  const bArc = !isWhiteTurn ? Math.sin(moveU * Math.PI) * 0.13 : 0;
+  chessSet.activeBlack.position.set(
+    THREE.MathUtils.lerp(chessSet.blackFrom.x, chessSet.blackTo.x, bT),
+    chessSet.boardY + bArc,
+    THREE.MathUtils.lerp(chessSet.blackFrom.z, chessSet.blackTo.z, bT),
+  );
+
+  // Chess clock plungers alternate once each move lands
+  const whiteClockDown = (isWhiteTurn && local > 0.86) || (!isWhiteTurn && local <= 0.86);
+  chessSet.plungerWhite.position.y = whiteClockDown ? 0.058 : 0.066;
+  chessSet.plungerBlack.position.y = whiteClockDown ? 0.066 : 0.058;
 }
 
 function metrobusLedTexture(label = "34AS SÖĞÜTLÜÇEŞME • YER YOK! • ") {
@@ -2370,6 +2728,13 @@ function buildFigure(kind) {
   arms.L.hand.add(istanbulkart);
   props.istanbulkart = istanbulkart;
 
+  // Chess prop (solo walnut pedestal chessboard + LatheGeometry Staunton pieces + clock)
+  const chessSet = buildChessSet();
+  chessSet.group.position.set(0, 0, 0.88);
+  chessSet.group.rotation.y = Math.PI;
+  root.add(chessSet.group);
+  props.chess = chessSet.group;
+
   for (const prop of Object.values(props)) {
     if (Array.isArray(prop)) {
       for (const item of prop) item.visible = false;
@@ -2407,6 +2772,7 @@ function buildFigure(kind) {
     tennisBall,
     controller,
     metrobus,
+    chessSet,
     tailGroup,
     bubble,
     status: "working",
@@ -2533,6 +2899,19 @@ const ANIMATORS = {
     pose.headX = -0.04 + braking * 0.18 + Math.sin(t * 4.5) * 0.03;
     pose.headZ = Math.sin(t * 3.1 + 0.4) * 0.06;
   },
+  chess(fig, t, pose) {
+    const { isWhiteTurn, reach } = chessMoveState(t + fig.blinkSeed);
+    const activeReach = isWhiteTurn ? reach : 0;
+    // Left arm rests thoughtfully near chin; right arm reaches forward to move a piece
+    pose.armLx = -1.25 + Math.sin(t * 1.4) * 0.03;
+    pose.armLz = 0.42;
+    pose.armRx = -0.62 - activeReach * 0.68;
+    pose.armRz = -0.18 - activeReach * 0.16;
+    pose.leanX = 0.12 + activeReach * 0.09;
+    pose.leanZ = Math.sin(t * 1.1) * 0.025;
+    pose.headX = 0.28 + activeReach * 0.06;
+    pose.headZ = (isWhiteTurn ? -0.05 : 0.06) + Math.sin(t * 1.3) * 0.03;
+  },
 };
 
 // self-check: every status the Worker can send has an animator
@@ -2553,6 +2932,7 @@ const PROP_BY_STATUS = {
   tennis: ["racket", "tennisBall"],
   gaming: ["controller", "monitor"],
   metrobus: ["metrobus", "istanbulkart"],
+  chess: ["chess"],
 };
 
 function buildMiya() {
@@ -2787,7 +3167,16 @@ export function createFigureScene(canvas) {
   sharedMetrobus.group.visible = false;
   scene.add(sharedMetrobus.group);
 
+  // Shared collaborated chess table when both users are on "chess"
+  const sharedChess = buildChessSet({ collab: true });
+  sharedChess.group.position.set(0, 0, 0.44);
+  sharedChess.group.rotation.y = -Math.PI / 2;
+  sharedChess.group.scale.setScalar(0.001);
+  sharedChess.group.visible = false;
+  scene.add(sharedChess.group);
+
   let sharedBusScale = 0;
+  let sharedChessScale = 0;
   const collabFrontSeatPos = new THREE.Vector3();
   const collabRearSeatPos = new THREE.Vector3();
 
@@ -2795,16 +3184,24 @@ export function createFigureScene(canvas) {
     return figures.userA.status === "metrobus" && figures.userB.status === "metrobus";
   }
 
-  function syncMetrobusProps() {
-    const collab = isCollabMetrobus();
+  function isCollabChess() {
+    return figures.userA.status === "chess" && figures.userB.status === "chess";
+  }
+
+  function syncCollabProps() {
+    const collabBus = isCollabMetrobus();
+    const collabChess = isCollabChess();
     for (const figure of Object.values(figures)) {
       applyStatusProps(figure);
-      if (collab && figure.props.metrobus) {
+      if (collabBus && figure.props.metrobus) {
         figure.props.metrobus.visible = false;
+      }
+      if (collabChess && figure.props.chess) {
+        figure.props.chess.visible = false;
       }
     }
     for (const blob of shadowBlobs) {
-      blob.visible = !collab;
+      blob.visible = !collabBus && !collabChess;
     }
   }
 
@@ -2832,13 +3229,28 @@ export function createFigureScene(canvas) {
   const timer = new THREE.Timer();
   timer.connect(document);
 
-  function tickFigure(id, figure, t, elapsed, delta, collabSeatPos) {
+  function tickFigure(id, figure, t, elapsed, delta, collabSeatPos, inCollabChess) {
     const pose = { ...REST_POSE };
     (ANIMATORS[figure.status] || ANIMATORS.working)(figure, t, pose);
 
     const onMetrobus = figure.status === "metrobus";
     const inCollabMetrobus = Boolean(collabSeatPos);
     const braking = onMetrobus ? metrobusBrake(t) : 0;
+
+    // Collaborated two-player chess choreography: alternating turns across the shared table
+    if (inCollabChess) {
+      const { isWhiteTurn, reach } = chessMoveState(t);
+      const myTurn = id === "userA" ? isWhiteTurn : !isWhiteTurn;
+      const activeReach = myTurn ? reach : 0;
+      pose.armLx = -1.22 + Math.sin(t * 1.4 + figure.blinkSeed) * 0.03;
+      pose.armLz = 0.42;
+      pose.armRx = -0.58 - activeReach * 0.72;
+      pose.armRz = -0.18 - activeReach * 0.16;
+      pose.leanX = 0.14 + activeReach * 0.1;
+      pose.leanZ = Math.sin(t * 1.1 + figure.blinkSeed) * 0.025;
+      pose.headX = 0.28 + activeReach * 0.06;
+      pose.headZ = (myTurn ? -0.05 : 0.06) + Math.sin(t * 1.2 + figure.blinkSeed) * 0.025;
+    }
 
     // Collaborated two-rider Metrobüs choreography: synchronized braking + İstanbulkart cheer
     if (inCollabMetrobus) {
@@ -2918,7 +3330,9 @@ export function createFigureScene(canvas) {
 
     const browLift = celebrating
       ? 0.035
-      : figure.status === "working" || figure.status === "gaming"
+      : figure.status === "working" ||
+          figure.status === "gaming" ||
+          figure.status === "chess"
         ? -0.015
         : 0;
     for (const brow of figure.brows) {
@@ -2956,6 +3370,9 @@ export function createFigureScene(canvas) {
     if (figure.status === "gaming") {
       figure.controller.position.y = 0.92 + Math.sin(t * 14) * 0.012;
       figure.controller.rotation.z = Math.sin(t * 10) * 0.05;
+    }
+    if (figure.status === "chess" && !inCollabChess) {
+      animateChessSet(figure.chessSet, t + figure.blinkSeed);
     }
 
     let busBounceY = 0;
@@ -3053,15 +3470,29 @@ export function createFigureScene(canvas) {
       ? id === "userA"
         ? 0.92
         : 0.78
-      : onMetrobus
-        ? figure.baseRotY >= 0
-          ? 0.50
-          : -0.50
-        : figure.baseRotY;
+      : inCollabChess
+        ? id === "userA"
+          ? 0.96
+          : -0.96
+        : onMetrobus
+          ? figure.baseRotY >= 0
+            ? 0.50
+            : -0.50
+          : figure.baseRotY;
 
-    const targetPosX = inCollabMetrobus ? collabSeatPos.x : figure.baseX;
+    const targetPosX = inCollabMetrobus
+      ? collabSeatPos.x
+      : inCollabChess
+        ? id === "userA"
+          ? -0.84
+          : 0.84
+        : figure.baseX;
     const targetPosY = inCollabMetrobus ? collabSeatPos.y : 0;
-    const targetPosZ = inCollabMetrobus ? collabSeatPos.z : 0;
+    const targetPosZ = inCollabMetrobus
+      ? collabSeatPos.z
+      : inCollabChess
+        ? 0.24
+        : 0;
 
     if (celebrating) {
       figure.root.position.y = targetPosY + Math.abs(Math.sin(elapsed * 9)) * 0.28;
@@ -3141,13 +3572,26 @@ export function createFigureScene(canvas) {
       sharedMetrobus.group.visible = false;
     }
 
+    const collabChess = isCollabChess();
+    const targetChessScale = collabChess ? 1.16 : 0;
+    sharedChessScale = REDUCED_MOTION
+      ? targetChessScale
+      : THREE.MathUtils.damp(sharedChessScale, targetChessScale, 8, delta);
+    if (sharedChessScale > 0.01) {
+      sharedChess.group.visible = true;
+      sharedChess.group.scale.setScalar(sharedChessScale);
+      animateChessSet(sharedChess, t);
+    } else {
+      sharedChess.group.visible = false;
+    }
+
     for (const [id, figure] of Object.entries(figures)) {
       const seatPos = collab
         ? id === "userA"
           ? collabRearSeatPos
           : collabFrontSeatPos
         : null;
-      tickFigure(id, figure, t, elapsed, delta, seatPos);
+      tickFigure(id, figure, t, elapsed, delta, seatPos, collabChess);
     }
     tickMiya(elapsed);
     weatherSystem.update(elapsed, delta);
@@ -3159,7 +3603,7 @@ export function createFigureScene(canvas) {
       const figure = figures[userId];
       if (!figure) return;
       figure.status = USER_STATUSES.includes(status) ? status : "working";
-      syncMetrobusProps();
+      syncCollabProps();
     },
     setReady(userId, ready) {
       const figure = figures[userId];
