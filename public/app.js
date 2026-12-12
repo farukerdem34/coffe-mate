@@ -22,6 +22,7 @@ import { createRadialWheel } from "./wheel.js";
     tennis: { emoji: "🎾", label: "Tenis oynuyor", chip: "Tenis" },
     gaming: { emoji: "🎮", label: "Oyun oynuyor", chip: "Oyun" },
     metrobus: { emoji: "🚌", label: "Metrobüste", chip: "Metrobüsteyim" },
+    chess: { emoji: "♟️", label: "Satranç oynuyor", chip: "Satranç oynuyorum" },
   };
 
   // self-check: UI labels must cover every status the Worker and figures know
