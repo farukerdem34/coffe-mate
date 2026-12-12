@@ -155,14 +155,17 @@ test("state: parseYouTubeVideoId and parseBreakState sanitize inputs", () => {
     JSON.stringify({
       users: {
         userA: { ready: true, since: 123, status: "bogus", music: "bad" },
-        userB: { ready: false, since: null, status: "coffee" },
+        userB: { ready: false, since: null, status: "chess" },
       },
       lastMatchAt: null,
     }),
   );
   assert.equal(recovered.users.userA.status, "working");
   assert.equal(recovered.users.userA.music, "");
-  assert.equal(recovered.users.userB.status, "coffee");
+  assert.equal(recovered.users.userB.status, "chess");
+
+  const updated = applyUserUpdate(recovered, "userA", { status: "chess" });
+  assert.equal(updated.users.userA.status, "chess");
 });
 
 test("gamification: weekend continuity, cooldown, badges, and endowed progress", () => {
